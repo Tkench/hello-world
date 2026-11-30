@@ -38,10 +38,10 @@ ${markers.map((m, i) => `<section class="block-wrapper${i === 1 ? ' dark' : ''}"
 const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__inner"><button aria-label="Text" class="block-shortcut__block" type="button">T</button></div></div>
 <div id="portal"><div class="blocks-sidebar blocks-sidebar--open" id="blocks-sidebar"><div class="blocks-sidebar__container blocks-sidebar__container--library">
 <style>#blocks-sidebar{position:fixed;top:0;left:0;width:300px;height:100vh;background:#fff;box-shadow:0 0 20px rgba(0,0,0,.2);z-index:10}</style>
-<h2 class="blocks-sidebar__heading">Block library</h2><div class="block-wizard__list-container"><ul class="block-wizard__list" role="list">
+<div class="blocks-sidebar__header"><h2 class="blocks-sidebar__heading">Block library</h2><button class="blocks-sidebar__close" aria-label="Close" type="button">x</button></div><div class="block-wizard__list-container"><ul class="block-wizard__list" role="list">
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" type="button"><div class="block-wizard__icon"></div>Magic text import</button></li>
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" id="lib-text" type="button"><div class="block-wizard__icon"></div>Text</button></li>
-</ul></div><div id="text-options" hidden><button type="button" id="opt-paragraph">Paragraph</button></div></div></div></div>
+</ul></div></div></div><div class="blocks-flyout" id="text-options" hidden><div role="button" tabindex="0" id="opt-paragraph"><img alt=""><span>Paragraph</span></div><div role="button" tabindex="0"><span>Paragraph with heading</span></div></div></div>
 <script>
   let n = 0;
   function newBlock() {
@@ -52,6 +52,10 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
     return sec;
   }
   document.querySelector('.block-shortcut__block').addEventListener('click', () => document.querySelector('.blocks-lesson').appendChild(newBlock()));
+  // Like Rise: the quick-add row isn't there while the library is open.
+  const shortcutRow = document.querySelector('.block-shortcut');
+  shortcutRow.remove();
+  document.querySelector('.blocks-sidebar__close').addEventListener('click', () => { document.getElementById('portal').hidden = true; document.body.appendChild(shortcutRow); });
   document.getElementById('lib-text').addEventListener('click', () => { document.getElementById('text-options').hidden = false; });
   document.getElementById('opt-paragraph').addEventListener('click', () => {
     document.getElementById('text-options').hidden = true;
@@ -181,7 +185,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await pane.locator('.lib-card').first().waitFor();
   await page.locator('#lib-text').click();
   await pane.waitFor({ state: 'hidden' });
-  await page.evaluate(() => { document.getElementById('text-options').hidden = true; });
+  assert.ok(await page.locator('#text-options').isVisible(), 'Rise\'s Text options stay open, as in real Rise');
 
   // Pick a block: it's added to the lesson and RiseUp's editor opens on it.
   const newBlocks = page.locator('[data-block-id^="new"]');
@@ -227,7 +231,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   const statCode = await pick('Stat row', 'end');
   await host.locator('.bv-edit', { hasText: 'Stat row' }).waitFor({ state: 'attached' });
   // If Rise won't take a block at all, nothing is added and a report can be copied.
-  await page.evaluate(() => document.querySelector('.block-shortcut').remove());
+  await page.evaluate(() => { document.querySelector('.block-shortcut').remove(); document.querySelector('.blocks-sidebar__close').remove(); document.getElementById('portal').hidden = false; });
   await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
   await libEntry.click();
   await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: /^Quote card$/ }) }).locator('.lib-pick').click();

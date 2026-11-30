@@ -994,18 +994,40 @@
   }
 
   /** Rise's "Paragraph" choice once the library's Text category is open (any clickable element labelled Paragraph). */
+  // Places where "Paragraph" means something else: the lesson itself (each text block's
+  // style menu says "Paragraph") and RiseUp's own layers.
+  const NOT_LIBRARY = '.lesson-blocks__canvas, .blocks-renderer__item, .block-controls, .preview-dropdown, [data-riseup-ignore], riseup-panel';
+  const CLICKABLE = 'button, a, [role="button"], [role="menuitem"], [role="option"], [role="listitem"], li, [tabindex]';
+  const isPara = (t) => /^paragraph$/i.test((t || '').replace(/\s+/g, ' ').trim());
+  const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const paraLabelled = (el) => isPara(el.getAttribute('aria-label')) || isPara(el.getAttribute('alt')) || isPara(el.getAttribute('title')) ||
+    (!el.children.length && isPara(el.textContent)) || (el.children.length && isPara(Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ')));
+
+  /**
+   * Rise's "Paragraph" choice once the library's Text category is open: any
+   * visible clickable thing labelled Paragraph, outside the lesson itself.
+   */
   function paragraphOption() {
-    const side = document.querySelector(RISE_UI.library);
-    if (!side) return null;
-    const isPara = (t) => /^paragraph$/i.test((t || '').replace(/\s+/g, ' ').trim());
-    const clickable = 'button, a, [role="button"], [role="menuitem"], [role="option"], li, [tabindex]';
-    for (const el of side.querySelectorAll(clickable + ', span, div, p, h3, h4, img')) {
-      if (el.closest('.' + LIB_ITEM_CLASS)) continue;
-      if (isPara(el.getAttribute('aria-label')) || isPara(el.getAttribute('alt')) || isPara(el.getAttribute('title')) || (!el.children.length && isPara(el.textContent))) {
-        return el.closest(clickable) || el;
-      }
+    for (const el of document.querySelectorAll(CLICKABLE + ', span, div, p, h3, h4, h5, img, figcaption, label')) {
+      if (el.closest(NOT_LIBRARY) || !paraLabelled(el) || !shown(el)) continue;
+      return el.closest(CLICKABLE) || el;
     }
     return null;
+  }
+
+  /** For the report: every element outside the lesson that mentions "paragraph", with its ancestors. */
+  function paragraphCandidates() {
+    const out = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (out.length >= 12 || el.closest(NOT_LIBRARY) || /^(script|style|svg|path)$/i.test(el.tagName)) continue;
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ');
+      const hit = [own, el.getAttribute('aria-label'), el.getAttribute('alt'), el.getAttribute('title')].some((t) => /paragraph/i.test(t || ''));
+      if (!hit) continue;
+      const chain = [];
+      for (let p = el; p && p !== document.body && chain.length < 7; p = p.parentElement) chain.unshift(describe(p));
+      out.push((shown(el) ? '[shown] ' : '[hidden] ') + chain.join(' > ') + ' "' + own.trim().slice(0, 40) + '"');
+    }
+    return out.length ? '\n' + out.join('\n') : 'none';
   }
 
   let insertTarget = 'end'; // 'library' when RiseUp was opened from the Block library
@@ -1057,18 +1079,36 @@
     const lib = insertTarget === 'library' && document.querySelector(RISE_UI.libraryList);
     if (lib) {
       const textLink = Array.from(lib.querySelectorAll('.block-wizard__link')).find((b) => b.textContent.trim() === 'Text' && !b.closest('.' + LIB_ITEM_CLASS));
-      const next = await press(textLink, 'library Text', () => added() || paragraphOption(), 2000);
+      // Text may already be the open category (Rise remembers it); clicking it again would do nothing or close it.
+      let next = paragraphOption();
+      if (next) note('Text options already open');
+      else next = await press(textLink, 'library Text', () => added() || paragraphOption(), 2000);
       if (next && !added()) {
         note('library options: ' + sidebarOutline());
         await press(paragraphOption(), 'Paragraph option', added, 3000);
-      } else if (!next && textLink) note('library after Text: ' + sidebarOutline());
+      }
+      if (!added()) note('library after Text: ' + sidebarOutline() + '\nParagraph candidates: ' + paragraphCandidates());
       if (added()) where = 'here';
     } else note('library not open');
     // 2. Otherwise the end of the lesson, with the quick-add Text button.
     if (!where) {
-      const shortcuts = Array.from(document.querySelectorAll(RISE_UI.textShortcut));
-      note('quick-add Text buttons: ' + shortcuts.length);
-      if (await press(shortcuts[shortcuts.length - 1], 'quick-add Text', added, 3000)) where = 'end';
+      const shortcut = () => { const all = Array.from(document.querySelectorAll(RISE_UI.textShortcut)); return all[all.length - 1]; };
+      // Rise only draws the row at the end of the lesson when it's in view, and maybe not while the library is open.
+      if (!shortcut()) {
+        const items = blockItems();
+        if (items.length) items[items.length - 1].scrollIntoView({ block: 'end' });
+        const canvas = document.querySelector('.lesson-blocks__canvas');
+        for (let p = canvas && canvas.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY)) p.scrollTop = p.scrollHeight;
+        document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight;
+        if (await waitFor(shortcut, 1500)) note('quick-add row appeared after scrolling to the end');
+      }
+      if (!shortcut()) {
+        const close = document.querySelector(RISE_UI.library + ' .blocks-sidebar__close');
+        if (close) { close.click(); note('closed the library'); if (await waitFor(shortcut, 2000)) note('quick-add row appeared after closing the library'); }
+      }
+      note('quick-add Text buttons: ' + document.querySelectorAll(RISE_UI.textShortcut).length);
+      if (await press(shortcut(), 'quick-add Text', added, 3000)) where = 'end';
+      if (!where) note('end of lesson: ' + Array.from(document.querySelectorAll('.block-shortcut, .block-shortcut__block, .block-create__button')).slice(-14).map(describe).join(' '));
     }
     if (!where) { note('no new block appeared'); return ''; }
 
@@ -1118,11 +1158,12 @@
   }
   /** Outline of the Block library's elements and labels, for the diagnostic report. */
   function sidebarOutline() {
-    const side = document.querySelector(RISE_UI.library);
+    const side = document.querySelector('#portal') || document.querySelector(RISE_UI.library);
     if (!side) return 'library closed';
     const out = [];
     const walk = (el, depth) => {
-      if (out.length > 160 || el.closest('.' + LIB_ITEM_CLASS)) return;
+      if (out.length > 220 || el.closest('.' + LIB_ITEM_CLASS)) return;
+      if (el.matches('.block-wizard__list')) { out.push('  '.repeat(Math.min(depth, 12)) + describe(el) + ' (category list, ' + el.children.length + ' items)'); return; }
       const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').slice(0, 40);
       out.push('  '.repeat(Math.min(depth, 12)) + describe(el) + (own ? ' "' + own + '"' : ''));
       for (const c of el.children) if (!/^(svg|path|style|script)$/i.test(c.tagName)) walk(c, depth + 1);
