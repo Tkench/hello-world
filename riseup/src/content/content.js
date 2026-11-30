@@ -467,7 +467,7 @@
       if (state.config.componentTheme.matchCourse !== false) {
         const look = RU.detectCourseTheme(document, null);
         delete look.dark; delete look.ink;
-        RU.applyCourseTheme(built.page, look, { keepAccent: Boolean(theme.accent) });
+        RU.applyCourseTheme(built.page, look, { keepAccent: true });
       }
       box.replaceChildren(h('span', { class: 'preview-label' }, 'Preview'), built.page);
     }
@@ -659,7 +659,7 @@
         // Preview with the course's fonts and colours, read from the lesson that's open.
         const look = RU.detectCourseTheme(document, null);
         delete look.dark; // the preview card is always light
-        RU.applyCourseTheme(node, look, { keepAccent: Boolean(theme.accent) });
+        RU.applyCourseTheme(node, look, { keepAccent: true });
       }
       previewBox.replaceChildren(h('span', { class: 'preview-label' }, pickable ? 'Preview · click the image to add a spot' : 'Preview'), node || '');
       const torchStage = previewBox.querySelector('.ru-torch-stage');
@@ -1277,11 +1277,11 @@
 
     // Previews use the course's Rise theme colour unless an accent is set, like the runtime does.
     function courseAccent() {
-      const probe = document.querySelector('.brand--background, .brand--ui, [class*="brand--background"]');
-      const c = probe && getComputedStyle(probe).backgroundColor;
-      const m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
-      if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return '';
-      return RU.toHex({ r: +m[1], g: +m[2], b: +m[3] });
+      const found = RU.pickAccent(document);
+      // Remember the colour seen while editing, so Preview and the published course use it too.
+      const theme = state.config.componentTheme;
+      if (found && IS_TOP && isEditorPage() && theme.courseAccent !== found) { theme.courseAccent = found; saveConfig({ silent: true }); }
+      return found || theme.courseAccent || '';
     }
     panel.refreshPreviewCss = () => {
       const theme = Object.assign({}, state.config.componentTheme);

@@ -369,17 +369,17 @@
         const letters = Array.from(inner.querySelectorAll('.ru-at-l'));
         if (effect === 'typewriter') {
           const caret = el(doc, 'span', { class: 'ru-at-caret', 'aria-hidden': 'true' });
-          letters.forEach((l, i) => later(() => { l.classList.add('is-on'); l.after(caret); }, 300 + i * 55));
+          letters.forEach((l, i) => later(() => { l.classList.add('is-on'); l.after(caret); }, 500 + i * 85));
           if (!letters.length) inner.appendChild(caret);
-          later(() => caret.remove(), 300 + letters.length * 55 + 1600);
+          later(() => caret.remove(), 500 + letters.length * 85 + 2000);
         } else if (effect === 'decode') {
           const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*';
-          const steps = 22;
+          const steps = 30;
           for (let s = 0; s <= steps; s++) {
             later(() => {
               const done = Math.floor((s / steps) * letters.length);
               letters.forEach((l, i) => { l.textContent = i < done ? l.getAttribute('data-ch') : glyphs[Math.floor(Math.random() * glyphs.length)]; });
-            }, 200 + s * 70);
+            }, 400 + s * 95);
           }
         }
       }
@@ -963,19 +963,22 @@
 .ru-c .ru-np .ru-q { display: flex; gap: 10px; align-items: flex-start; }
 .ru-c .ru-np-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--ru-accent); color: var(--ru-accent-ink); }
 /* Animated text */
-.ru-c .ru-at { --at-ink: var(--ru-ink); --at-hl: var(--ru-accent); --at-hl-ink: var(--ru-accent-ink, #fff); position: relative; margin: 0; font-family: var(--at-font, var(--ru-heading-font, inherit)); font-weight: var(--at-weight, 800); letter-spacing: -.02em; line-height: 1.2; color: var(--at-ink); }
-.ru-c .ru-at-medium { font-size: 1.6em; } .ru-c .ru-at-large { font-size: clamp(1.9em, 4vw, 2.8em); } .ru-c .ru-at-xl { font-size: clamp(2.4em, 6vw, 4.2em); } .ru-c .ru-at-custom { font-size: var(--at-size, 2.4em); }
+.ru-c .ru-at { --at-ink: var(--ru-ink); --at-hl: var(--ru-accent); --at-hl-ink: var(--ru-accent-ink, #fff); position: relative; margin: 0; letter-spacing: -.02em; }
+/* The course's own text styles must not override the block's look. */
+.ru-c p.ru-at, .ru-c .ru-at span { font-family: var(--at-font, var(--ru-heading-font, inherit)) !important; font-weight: var(--at-weight, 800) !important; line-height: 1.2 !important; color: var(--at-ink) !important; text-transform: none; }
+.ru-c .ru-at span { font-size: inherit !important; letter-spacing: inherit; }
+.ru-c p.ru-at-medium { font-size: 1.6em !important; } .ru-c p.ru-at-large { font-size: clamp(1.9em, 4vw, 2.8em) !important; } .ru-c p.ru-at-xl { font-size: clamp(2.4em, 6vw, 4.2em) !important; } .ru-c p.ru-at-custom { font-size: var(--at-size, 2.4em) !important; }
 .ru-c .ru-at-replay { cursor: pointer; }
-.ru-c .ru-at .is-hl { color: var(--at-hl); }
+.ru-c .ru-at .is-hl, .ru-c .ru-at .is-hl span { color: var(--at-hl) !important; }
 .ru-c .ru-at-word { display: inline-block; white-space: nowrap; }
 /* Words rise, slide or scale in */
-.ru-c .ru-at-w { display: inline-block; opacity: 0; transition: opacity .6s ease, transform .8s cubic-bezier(.2,.8,.2,1), color .4s ease; transition-delay: calc(var(--ru-i) * 70ms); }
+.ru-c .ru-at-w { display: inline-block; opacity: 0; transition: opacity .9s ease, transform 1.2s cubic-bezier(.2,.8,.2,1), color .5s ease; transition-delay: calc(.2s + var(--ru-i) * 110ms); }
 .ru-c .ru-at-words .ru-at-w { transform: translateY(.6em); }
 .ru-c .ru-at-side .ru-at-w { transform: translateX(-1.2em); filter: blur(4px); transition-property: opacity, transform, filter, color; }
 .ru-c .ru-at-scale .ru-at-w { transform: scale(.4); transform-origin: 50% 80%; transition-timing-function: ease, cubic-bezier(.34,1.56,.64,1), ease; }
 .ru-c .ru-at.is-in .ru-at-w { opacity: 1; transform: none; filter: none; }
 /* Letters */
-.ru-c .ru-at-letters .ru-at-l { display: inline-block; opacity: 0; filter: blur(6px); transition: opacity .5s, filter .5s; transition-delay: calc(var(--ru-i) * 32ms); }
+.ru-c .ru-at-letters .ru-at-l { display: inline-block; opacity: 0; filter: blur(6px); transition: opacity .8s, filter .8s; transition-delay: calc(.2s + var(--ru-i) * 50ms); }
 .ru-c .ru-at-letters.is-in .ru-at-l { opacity: 1; filter: none; }
 /* Typewriter: letters keep their place and appear in turn */
 .ru-c .ru-at-typewriter .ru-at-l { visibility: hidden; }
@@ -983,29 +986,32 @@
 .ru-c .ru-at-caret { display: inline-block; width: .08em; height: .95em; margin-left: .04em; margin-right: -.12em; vertical-align: -.1em; background: var(--at-hl); animation: ru-blink 1s steps(2) infinite; }
 .ru-c .ru-at-decode { font-variant-numeric: tabular-nums; }
 /* Highlighter pen: one stroke per word, behind the letters, drawn left to right in turn */
-.ru-c .ru-at-mk { padding: 0 .08em; margin: 0 -.08em; border-radius: .18em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(color-mix(in srgb, var(--at-hl) 38%, transparent), color-mix(in srgb, var(--at-hl) 38%, transparent)) no-repeat 0 85% / 0% 80%; transition: background-size .9s cubic-bezier(.4,.6,.3,1); transition-delay: calc(.35s + var(--ru-k) * .6s); }
-.ru-c .ru-at-highlight.is-in .ru-at-mk { background-size: 100% 80%; }
+.ru-c .ru-at-mk { padding: 0 .08em; margin: 0 -.08em; border-radius: .18em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(color-mix(in srgb, var(--at-hl) 38%, transparent), color-mix(in srgb, var(--at-hl) 38%, transparent)) no-repeat 0 42% / 0% 72%; transition: background-size 1.4s cubic-bezier(.4,.6,.3,1); transition-delay: calc(.6s + var(--ru-k) * .9s); }
+.ru-c .ru-at-highlight.is-in .ru-at-mk { background-size: 100% 72%; }
 /* Punchline: words pop in, then a solid box sweeps across the key words with a pointer */
-.ru-c .ru-at-punch .ru-at-w { transform: translateY(.35em) scale(.92); transition-duration: .35s, .45s, .3s; transition-delay: calc(var(--ru-i) * 110ms), calc(var(--ru-i) * 110ms), calc(var(--ru-n) * 110ms + .3s + var(--ru-k, 0) * .5s); }
+.ru-c .ru-at-punch .ru-at-w { transform: translateY(.35em) scale(.92); transition-duration: .5s, .65s, .4s; transition-delay: calc(.2s + var(--ru-i) * 170ms), calc(.2s + var(--ru-i) * 170ms), calc(var(--ru-n) * 170ms + .75s + var(--ru-k, 0) * .8s); }
 .ru-c .ru-at-box { position: relative; z-index: 0; display: inline; padding: 0 .1em; margin: 0 -.1em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.ru-c .ru-at-box::before { content: ""; position: absolute; z-index: -1; left: 0; top: .06em; bottom: 0; width: 100%; background: var(--at-hl); transform: scaleX(0); transform-origin: left center; transition: transform .55s cubic-bezier(.6,0,.2,1); transition-delay: calc(var(--ru-n) * 110ms + .2s + var(--ru-k) * .5s); }
+.ru-c .ru-at-box::before { content: ""; position: absolute; z-index: -1; left: 0; top: .06em; bottom: 0; width: 100%; background: var(--at-hl); transform: scaleX(0); transform-origin: left center; transition: transform .85s cubic-bezier(.6,0,.2,1); transition-delay: calc(var(--ru-n) * 170ms + .6s + var(--ru-k) * .8s); }
 .ru-c .ru-at-punch.is-in .ru-at-box::before { transform: scaleX(1); }
-.ru-c .ru-at-punch.is-in .ru-at-box .ru-at-w { color: var(--at-hl-ink); }
+.ru-c .ru-at-punch.is-in .ru-at-box .ru-at-w { color: var(--at-hl-ink) !important; }
 .ru-c .ru-at-pointer { position: absolute; top: 72%; left: 0; width: .42em; height: .42em; pointer-events: none; opacity: 0; background: var(--at-hl); clip-path: polygon(0 0, 100% 62%, 52% 62%, 30% 100%); filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
-.ru-c .ru-at-punch.is-in .ru-at-pointer { animation: ru-at-point .9s cubic-bezier(.6,0,.2,1) both; animation-delay: calc(var(--ru-n) * 110ms + .05s + var(--ru-k) * .5s); }
+.ru-c .ru-at-punch.is-in .ru-at-pointer { animation: ru-at-point 1.4s cubic-bezier(.6,0,.2,1) both; animation-delay: calc(var(--ru-n) * 170ms + .35s + var(--ru-k) * .8s); }
 @keyframes ru-at-point { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 75% { left: 100%; opacity: 1; } 100% { left: 100%; opacity: 0; } }
 /* Warning panel: frame draws on from the middle, label pops in, text fades up */
 .ru-c .ru-at-panel > .ru-at-inner { position: relative; display: block; padding: 1.1em 1.2em .9em; margin-top: .6em; }
-.ru-c .ru-at-panel.ru-al-center > .ru-at-inner { text-align: center; }
-.ru-c .ru-at-frame { position: absolute; inset: 0; border: max(2px, .06em) solid var(--at-hl); border-radius: .35em; pointer-events: none; clip-path: inset(0 50% 0 50%); transition: clip-path .9s cubic-bezier(.6,0,.2,1) .1s; }
-.ru-c .ru-at-tab { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%) scale(0); padding: .12em .7em; border-radius: .3em; background: var(--at-hl); color: var(--at-hl-ink); font-size: .55em; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; transition: transform .5s cubic-bezier(.34,1.7,.64,1) .8s; }
-.ru-c .ru-at-panel-text { display: block; font-size: .62em; font-weight: 600; letter-spacing: 0; line-height: 1.45; opacity: 0; transform: translateY(.5em); transition: opacity .7s ease 1.1s, transform .7s cubic-bezier(.2,.8,.2,1) 1.1s; }
+.ru-c .ru-at-panel > .ru-at-inner { text-align: center; }
+.ru-c .ru-at-frame { position: absolute; inset: 0; border: max(2px, .06em) solid var(--at-hl); border-radius: .35em; pointer-events: none; clip-path: inset(0 50% 0 50%); transition: clip-path 1.4s cubic-bezier(.6,0,.2,1) .3s; }
+.ru-c .ru-at .ru-at-tab { color: var(--at-hl-ink) !important; }
+.ru-c .ru-at .ru-at-inner span.ru-at-tab { font-size: .55em !important; }
+.ru-c .ru-at-tab { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%) scale(0); padding: .12em .7em; border-radius: .3em; background: var(--at-hl); font-size: .55em; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; transition: transform .7s cubic-bezier(.34,1.7,.64,1) 1.4s; }
+.ru-c .ru-at .ru-at-inner span.ru-at-panel-text { font-size: .62em !important; font-weight: 600 !important; line-height: 1.45 !important; }
+.ru-c .ru-at-panel-text { display: block; text-align: center; font-size: .62em; font-weight: 600; letter-spacing: 0; line-height: 1.45; opacity: 0; transform: translateY(.5em); transition: opacity 1s ease 1.9s, transform 1s cubic-bezier(.2,.8,.2,1) 1.9s; }
 .ru-c .ru-at-panel.is-in .ru-at-frame { clip-path: inset(0 0 0 0); }
 .ru-c .ru-at-panel.is-in .ru-at-tab { transform: translate(-50%, -50%) scale(1); }
 .ru-c .ru-at-panel.is-in .ru-at-panel-text { opacity: 1; transform: none; }
 /* Colour shimmer */
 .ru-c .ru-at-shimmer > span { background: linear-gradient(100deg, var(--at-ink) 40%, var(--at-hl) 50%, var(--at-ink) 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ru-c .ru-at-shimmer.is-in > span { animation: ru-shimmer 2.4s ease-in-out 1; animation-fill-mode: both; }
+.ru-c .ru-at-shimmer.is-in > span { animation: ru-shimmer 3.6s ease-in-out .3s 1; animation-fill-mode: both; }
 @media (prefers-reduced-motion: reduce) {
   .ru-c .ru-at *, .ru-c .ru-at *::before { transition: none !important; animation: none !important; }
   .ru-c .ru-at-typewriter .ru-at-l { visibility: visible; }

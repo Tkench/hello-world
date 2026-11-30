@@ -20,6 +20,7 @@
 
   function detectAccent(doc) {
     // Use the course's own Rise theme colour so blocks match the course.
+    if (RU.pickAccent) return RU.pickAccent(doc);
     var probe = doc.querySelector('.brand--background, .brand--ui, [class*="brand--background"]');
     var c = probe && doc.defaultView.getComputedStyle(probe).backgroundColor;
     var m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
@@ -61,7 +62,10 @@
     }
     var theme = Object.assign({}, cfg.componentTheme || {});
     var matchCourse = theme.matchCourse !== false;
-    if (!theme.accent && matchCourse) theme.accent = detectAccent(doc);
+    // The theme colour seen while editing (saved with the course) wins, so Preview and the
+    // published course match what the author saw.
+    var fixedAccent = Boolean(theme.accent || (matchCourse && theme.courseAccent));
+    if (!theme.accent && matchCourse) theme.accent = theme.courseAccent || detectAccent(doc);
     style.textContent = RU.COMPONENT_CSS + '\n' + RU.themeCss(theme) + '\n:root { --ru-dur: ' + duration + 'ms; }';
 
     if (animation !== 'none' && win.IntersectionObserver && !(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -91,7 +95,7 @@
         host.style.display = 'none';
         var comp = components[h.id];
         var node = comp ? RU.renderComponent(doc, comp, { courseKey: courseKey(), bg: cfg.componentTheme && cfg.componentTheme.bg }) : null;
-        if (node && look) RU.applyCourseTheme(node, look, { keepAccent: Boolean(cfg.componentTheme && cfg.componentTheme.accent) });
+        if (node && look) RU.applyCourseTheme(node, look, { keepAccent: fixedAccent });
         if (node) {
           if (io && comp.type !== 'hero') { node.classList.add('ru-staged'); }
           host.parentNode.insertBefore(node, host.nextSibling);
@@ -158,7 +162,7 @@
         applyLook: function (n) {
           var look = matchCourse ? RU.detectCourseTheme(doc, null) : {};
           delete look.dark; delete look.ink;
-          RU.applyCourseTheme(n, look, { keepAccent: Boolean(theme.accent && cfg.componentTheme && cfg.componentTheme.accent) });
+          RU.applyCourseTheme(n, look, { keepAccent: fixedAccent });
         },
       });
     }
@@ -169,7 +173,7 @@
         applyLook: function (n) {
           var look = matchCourse ? RU.detectCourseTheme(doc, null) : {};
           delete look.dark; delete look.ink;
-          RU.applyCourseTheme(n, look, { keepAccent: Boolean(cfg.componentTheme && cfg.componentTheme.accent) });
+          RU.applyCourseTheme(n, look, { keepAccent: fixedAccent });
         },
       })
       : null;

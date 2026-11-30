@@ -1285,3 +1285,15 @@ test('animated text: every effect renders, picked-out words, and font, size and 
   const bs = bad.querySelector('.ru-at').getAttribute('style') || '';
   assert.ok(!bs.includes('--at-font') && !bs.includes('red'), 'unsafe values are ignored: ' + bs);
 });
+
+test('course colour: greys on brand elements are ignored in favour of the real theme colour', () => {
+  const comps = require('../src/shared/components.js');
+  const dom = new JSDOM(`<!doctype html><body><style>.g{background:rgb(120,120,120)} .b{background:rgb(37,99,235)}</style>
+    <div class="brand--background g">a</div><div class="brand--background g">b</div><div class="brand--background g">c</div>
+    <a class="brand--background b">go</a><a class="brand--background b">go</a></body>`, { pretendToBeVisual: true });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetParent', { get() { return this.parentNode; } });
+  assert.equal(comps.pickAccent(dom.window.document), '#2563eb');
+  const greyOnly = new JSDOM('<!doctype html><body><style>.g{background:rgb(120,120,120)}</style><div class="brand--background g">a</div></body>', { pretendToBeVisual: true });
+  Object.defineProperty(greyOnly.window.HTMLElement.prototype, 'offsetParent', { get() { return this.parentNode; } });
+  assert.equal(comps.pickAccent(greyOnly.window.document), '#787878', 'a course that really is grey keeps grey');
+});

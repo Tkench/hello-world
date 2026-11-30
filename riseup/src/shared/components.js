@@ -907,12 +907,7 @@
     const pick = (sel) => Array.from(doc.querySelectorAll(sel)).find((el) => outside(el) && el.offsetParent !== null) || null;
     const t = {};
 
-    const brand = pick('.brand--background, [class*="brand--background"]');
-    if (brand) t.accent = rgbToHex(cs(brand).backgroundColor);
-    if (!t.accent) {
-      const branded = pick('.brand--color, [class*="brand--color"], .brand--link');
-      if (branded) t.accent = rgbToHex(cs(branded).color);
-    }
+    t.accent = pickAccent(doc);
 
     const heading = pick('.lesson-header__title, [data-block-id] h1, [data-block-id] h2, [data-block-id] h3, .block-wrapper h2, .block-wrapper h3, main h1, main h2');
     if (heading) t.headingFont = cs(heading).fontFamily;
@@ -935,6 +930,39 @@
       else if (r === '0px') t.buttonRadius = '0px';
     }
     return t;
+  }
+
+  /**
+   * The course's theme colour: the most common colourful background among Rise's
+   * brand-coloured elements (greys, near-whites and near-blacks are ignored, as Rise
+   * also uses those classes on neutral parts of the player). Falls back to brand-coloured
+   * text, then to the first brand element.
+   */
+  function pickAccent(doc) {
+    const win = doc.defaultView;
+    const seen = (sel, prop) => {
+      const counts = new Map();
+      let first = '';
+      for (const el of doc.querySelectorAll(sel)) {
+        if (el.closest('.ru-c, riseup-panel, [data-riseup-ignore]') || (el.offsetParent === null && !el.getClientRects().length)) continue;
+        const hex = rgbToHex(win.getComputedStyle(el)[prop]);
+        if (!hex) continue;
+        if (!first) first = hex;
+        const n = parseInt(hex.slice(1), 16);
+        const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const sat = max === 0 ? 0 : (max - min) / max;
+        if (sat < 0.25 || max < 0.15 || (min > 0.9)) continue;
+        counts.set(hex, (counts.get(hex) || 0) + 1);
+      }
+      let best = '', most = 0;
+      for (const [hex, c] of counts) if (c > most) { best = hex; most = c; }
+      return { best, first };
+    };
+    const bg = seen('.brand--background, [class*="brand--background"], .brand--ui', 'backgroundColor');
+    if (bg.best) return bg.best;
+    const text = seen('.brand--color, [class*="brand--color"], .brand--link', 'color');
+    return text.best || bg.first || text.first || '';
   }
 
   /** Put a detected theme onto one rendered block. */
@@ -1392,7 +1420,7 @@
   return {
     TYPES, MARKER_RE, COMPONENT_CSS, ANIMATIONS,
     markerFor, newComponentId, renderComponent, themeCss, inkFor, safeUrl,
-    detectCourseTheme, applyCourseTheme, BG_FIELDS, resolveBackground,
+    detectCourseTheme, applyCourseTheme, pickAccent, BG_FIELDS, resolveBackground,
     // building blocks for blocks defined in other files
     _el: el, _shuffled: shuffled, _onVisible: onVisible, _reducedMotion: reducedMotion, _safeColor: safeColor, emitScore,
   };
