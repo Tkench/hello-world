@@ -1322,7 +1322,7 @@
     function onDrawerKey(e) {
       if (e.key !== 'Escape' || !drawerId) return;
       const t = e.composedPath && e.composedPath()[0];
-      if (t && t.tagName === 'TEXTAREA') return; // let people leave a text box first
+      if (t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName)) { e.stopPropagation(); t.blur(); return; } // first Esc leaves the field
       e.stopPropagation(); closeDrawer();
     }
     function closeDrawer() {
@@ -1410,7 +1410,8 @@
 
     function renderLib() {
       const q = libQuery.trim().toLowerCase();
-      const entries = Object.entries(RU.TYPES).filter(([, d]) => !q || (d.label + ' ' + d.description).toLowerCase().includes(q));
+      const offered = RU.enabledBlocks(RU.TYPES);
+      const entries = offered.filter(([, d]) => !q || (d.label + ' ' + d.description).toLowerCase().includes(q));
       if (thumbObserver) thumbObserver.disconnect();
       const body = h('div', { class: 'lib-body' });
       thumbObserver = new IntersectionObserver((list) => {
@@ -1421,27 +1422,32 @@
         }
       }, { root: body, rootMargin: '300px 0px' });
       const card = ([type, def]) => {
+        const pick = h('button', { class: 'lib-pick', type: 'button', onclick: () => pickFromLibrary(type) },
+          h('strong', null, def.label), h('span', null, def.description));
+        const pic = RU.BLOCK_IMAGES && RU.BLOCK_IMAGES[type];
+        if (pic) {
+          // The picture already shows the block's name and description; the button keeps them for screen readers.
+          return h('div', { class: 'lib-card lib-card-img', 'data-riseup-type': type },
+            h('img', { class: 'lib-pic', src: chrome.runtime.getURL(pic), alt: '', draggable: 'false' }), pick);
+        }
         const thumb = h('div', { class: 'lib-thumb', 'data-type': type });
         thumbObserver.observe(thumb);
-        return h('div', { class: 'lib-card', 'data-riseup-type': type }, thumb,
-          h('button', { class: 'lib-pick', type: 'button', onclick: () => pickFromLibrary(type) },
-            h('strong', null, def.label), h('span', null, def.description)));
+        return h('div', { class: 'lib-card', 'data-riseup-type': type }, thumb, pick);
       };
-      const groups = GROUPS.map(([kind, label]) => {
-        const items = entries.filter(([, d]) => (d.kind || 'interactive') === kind);
-        return items.length ? [h('p', { class: 'lib-group' }, label), items.map(card)] : null;
-      });
+      const groups = GROUPS.map(([kind, label]) => [label, entries.filter(([, d]) => (d.kind || 'interactive') === kind)]);
       const others = entries.filter(([, d]) => !GROUPS.some(([k]) => k === (d.kind || 'interactive')));
-      body.append(...[groups, others.length ? [h('p', { class: 'lib-group' }, 'More'), others.map(card)] : null,
+      if (others.length) groups.push(['More', others]);
+      const used = groups.filter(([, items]) => items.length);
+      body.append(...[used.map(([label, items]) => [used.length > 1 ? h('p', { class: 'lib-group' }, label) : null, items.map(card)]),
         entries.length ? null : h('p', { class: 'lib-empty' }, 'No RiseUp blocks match “' + libQuery + '”.')].flat(Infinity).filter(Boolean));
-      const search = h('input', { class: 'lib-search', type: 'search', placeholder: 'Search RiseUp blocks', 'aria-label': 'Search RiseUp blocks', value: libQuery,
-        oninput: (e) => { libQuery = e.target.value; const pos = e.target.selectionStart; renderLib(); const s2 = libLayer.querySelector('.lib-search'); s2.focus(); s2.setSelectionRange(pos, pos); } });
-      libLayer.replaceChildren(
+      const search = offered.length > 6 ? h('input', { class: 'lib-search', type: 'search', placeholder: 'Search RiseUp blocks', 'aria-label': 'Search RiseUp blocks', value: libQuery,
+        oninput: (e) => { libQuery = e.target.value; const pos = e.target.selectionStart; renderLib(); const s2 = libLayer.querySelector('.lib-search'); s2.focus(); s2.setSelectionRange(pos, pos); } }) : null;
+      libLayer.replaceChildren(...[
         h('div', { class: 'lib-head' }, h('span', { class: 'lib-mark' }, svg('up')), h('h2', null, 'RiseUp blocks'),
           h('button', { class: 'lib-close', type: 'button', 'aria-label': 'Close RiseUp blocks', onclick: closeLibraryPane }, '×')),
         search,
         h('p', { class: 'lib-note' }, 'Click a block to add it to the lesson. You can change its content straight after.'),
-        body);
+        body].filter(Boolean));
     }
 
     async function pickFromLibrary(type) {
@@ -1498,7 +1504,7 @@
       document.addEventListener('keydown', onLibKey, true);
       cancelAnimationFrame(paneFrame);
       placeLib();
-      const s = libLayer.querySelector('.lib-search');
+      const s = libLayer.querySelector('.lib-search') || libLayer.querySelector('.lib-pick');
       if (s) s.focus({ preventScroll: true });
     };
     function closeLibraryPane(opts) {

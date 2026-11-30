@@ -218,8 +218,13 @@ details.acc .item { background: var(--bg); }
 .lib-pick strong { display: block; font-size: 14px; font-weight: 700; color: #2b2b2b; }
 .lib-pick span { display: block; margin-top: 2px; font-size: 13px; color: #5f5f5f; }
 .lib-pick:focus-visible { outline: none; }
+.lib-card-img { border-radius: 12px; }
+.lib-pic { display: block; width: 100%; height: auto; aspect-ratio: 980 / 382; object-fit: cover; background: #f3f3f3; pointer-events: none; user-select: none; }
+.lib-card-img .lib-pick { position: absolute; inset: 0; padding: 0; background: transparent; }
+.lib-card-img .lib-pick strong, .lib-card-img .lib-pick span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lib-card-img .lib-pick:focus-visible { outline: 3px solid #ffa34a; outline-offset: -3px; border-radius: 12px; }
 .lib-empty { padding: 24px 0; color: #6b6b6b; }
-.lib-note { margin: 0 20px 4px; font-size: 12px; color: #6b6b6b; }
+.lib-note { margin: 0 20px 10px; font-size: 12px; color: #6b6b6b; }
 /* Block views: the real RiseUp block drawn over its text block in the editor */
 .bv { position: fixed; z-index: 2147483600; pointer-events: none; overflow: hidden; visibility: hidden; }
 .bv-stage { position: absolute; top: 0; left: 0; color: #1d2330; font: 16px/1.5 system-ui, sans-serif; }

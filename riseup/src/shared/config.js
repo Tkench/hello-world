@@ -5,6 +5,15 @@
  */
 (function (root, factory) {
   const api = factory();
+  /**
+   * Blocks offered to authors, in menu order. Other block types stay in the
+   * code, switched off, so courses that already use them keep working; add a
+   * type's name here to offer it again.
+   */
+  api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline'];
+  /** Menu pictures for blocks (inside the extension). */
+  api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp' };
+  api.enabledBlocks = (types) => api.ENABLED_BLOCKS.filter((t) => types && types[t]).map((t) => [t, types[t]]);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RiseUp = Object.assign(root.RiseUp || {}, api);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {

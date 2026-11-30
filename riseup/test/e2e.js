@@ -168,17 +168,16 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await shot(page, '5a-library');
   await libEntry.click();
   const pane = host.locator('.lib');
-  await pane.locator('.lib-card').nth(10).waitFor();
-  assert.ok(await pane.locator('.lib-card').count() >= 40, 'every RiseUp block is listed');
+  await pane.locator('.lib-card').nth(2).waitFor();
+  assert.deepEqual(await pane.locator('.lib-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-riseup-type'))), ['stats', 'animtext', 'timeline'], 'only the offered blocks are listed');
   assert.equal(await panel.count(), 0, 'the RiseUp panel stays closed');
-  await pane.locator('.lib-thumb .ru-c').first().waitFor(); // live mini previews
+  await page.waitForFunction(() => { const imgs = document.querySelector('riseup-panel').shadowRoot.querySelectorAll('.lib-pic'); return imgs.length === 3 && Array.from(imgs).every((i) => i.complete && i.naturalWidth > 0); }); // menu pictures load
+  assert.equal(await pane.locator('.lib-search').count(), 0, 'no search box for a short list');
   await page.waitForTimeout(400); // slide-out finished
   const box = await pane.boundingBox();
   assert.ok(Math.abs(box.x - 300) < 3 && box.width >= 320, 'slides out from the library\'s edge: ' + JSON.stringify(box));
   await shot(page, '5b-library-pane');
-  // Search narrows it; Esc and other categories close it.
-  await pane.locator('.lib-search').fill('carousel');
-  assert.equal(await pane.locator('.lib-card').count(), 1);
+  // Esc and other categories close it.
   await page.keyboard.press('Escape');
   await pane.waitFor({ state: 'hidden' });
   await libEntry.click();
@@ -208,41 +207,41 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
     const sel = where === 'here' ? '[data-block-id="b1"] + [data-block-id^="new"]' : '.blocks-lesson > [data-block-id^="new"]:last-child';
     return page.$eval(sel, (el) => el.textContent.trim());
   }
-  const flipCode = await pick('Flip cards', 'here');
-  assert.match(flipCode, /^\[\[RiseUp: flipcards [a-z0-9]{6}\]\]$/);
-  assert.equal(await drawer.locator('h2').textContent(), 'Flip cards');
-  const front = drawer.locator('.lf-item').first().locator('textarea').first();
-  await front.fill('Fire triangle');
-  await host.locator('.bv .ru-flip-front .ru-flip-text', { hasText: 'Fire triangle' }).first().waitFor({ state: 'attached' }); // the block in the lesson updates
-  const cardsBefore = await drawer.locator('.lf-item').count();
-  await drawer.getByRole('button', { name: '+ Add' }).first().click(); // structural changes keep the sidebar open
-  assert.equal(await drawer.locator('.lf-item').count(), cardsBefore + 1);
+  const textCode = await pick('Animated text', 'here');
+  assert.match(textCode, /^\[\[RiseUp: animtext [a-z0-9]{6}\]\]$/);
+  assert.equal(await drawer.locator('h2').textContent(), 'Animated text');
+  await drawer.locator('label.field', { hasText: /^Text/ }).locator('textarea').fill('Fire triangle');
+  await host.locator('.bv .ru-c-animtext', { hasText: 'Fire triangle' }).waitFor({ state: 'attached' }); // the block in the lesson updates
   assert.ok(await host.locator('.bv-editing').count() === 1, 'the block being edited is highlighted');
   await shot(page, '4-block-editor');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); // leaves the text box
+  assert.equal(await drawer.count(), 1);
+  await page.keyboard.press('Escape'); // closes the sidebar
   await drawer.waitFor({ state: 'detached' });
 
-  const carouselCode = await pick('Flip card carousel', 'here');
-  assert.match(carouselCode, /^\[\[RiseUp: flipcarousel [a-z0-9]{6}\]\]$/);
+  const timelineCode = await pick('Timeline', 'here');
+  assert.match(timelineCode, /^\[\[RiseUp: timeline [a-z0-9]{6}\]\]$/);
+  const eventsBefore = await drawer.locator('.lf-item').count();
+  await drawer.getByRole('button', { name: '+ Add' }).first().click(); // structural changes keep the sidebar open
+  assert.equal(await drawer.locator('.lf-item').count(), eventsBefore + 1);
   // The new block shows as the real block in the editor, not as its code.
-  const carouselView = host.locator('.bv', { has: page.locator('.ru-c-flipcarousel') });
-  await carouselView.waitFor({ state: 'visible' });
-  const vbox = await carouselView.boundingBox();
+  const timelineView = host.locator('.bv', { has: page.locator('.ru-c-timeline') });
+  await timelineView.waitFor({ state: 'visible' });
+  const vbox = await timelineView.boundingBox();
   const ebox = await page.locator('[data-block-id="b1"] + [data-block-id^="new"] [contenteditable]').boundingBox();
   assert.ok(Math.abs(vbox.y - ebox.y) < 2 && Math.abs(vbox.height - ebox.height) < 2 && ebox.height > 120, 'the text block makes room for the block and the view covers it');
   assert.equal(await page.$eval('[data-block-id="b1"] + [data-block-id^="new"] [contenteditable]', (el) => getComputedStyle(el).color), 'rgba(0, 0, 0, 0)', 'the code is hidden');
   await shot(page, '5c-library-inserted');
 
-  const sortCode = await pick('Sort into categories', 'here');
   // If the library's Text option can't be found, it goes at the end of the lesson instead.
   await page.evaluate(() => document.getElementById('lib-text').closest('li').remove());
-  const statCode = await pick('Stat row', 'end');
-  await host.locator('.bv-edit[aria-label="Edit Stat row"]').waitFor({ state: 'attached' });
+  const statCode = await pick('Statistics', 'end');
+  await host.locator('.bv-edit[aria-label="Edit Statistics"]').waitFor({ state: 'attached' });
   await drawer.getByRole('button', { name: 'Done' }).click();
   // If Rise won't take a block at all, nothing is added and a report can be copied.
   await page.evaluate(() => { document.querySelector('.block-shortcut').remove(); document.querySelector('.blocks-sidebar__close').remove(); document.getElementById('portal').hidden = false; });
   await libEntry.click();
-  await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: /^Quote card$/ }) }).locator('.lib-pick').click();
+  await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: /^Timeline$/ }) }).locator('.lib-pick').click();
   const fail = host.locator('.toast.error', { hasText: 'nothing was added' });
   await fail.waitFor({ timeout: 20000 });
   await shot(page, '5d-insert-failed');
@@ -253,13 +252,25 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await launcher.click();
   await panel.getByRole('tab', { name: 'Blocks' }).click();
   if (await panel.getByRole('button', { name: '← All blocks' }).count()) await panel.getByRole('button', { name: '← All blocks' }).click();
-  assert.equal(await panel.locator('.item').count(), 4, 'the failed block isn\'t kept');
+  assert.equal(await panel.locator('.item').count(), 3, 'the failed block isn\'t kept');
+
+  // Blocks that are switched off in the menu still work in courses that already use them.
+  await sw.evaluate(async () => {
+    const k = 'riseup:course:TESTCOURSE123';
+    const c = (await chrome.storage.local.get(k))[k];
+    c.components.push(
+      { id: 'flip01', type: 'flipcards', name: 'Flip cards', data: { cards: [{ front: 'Fire triangle', back: 'Heat, fuel and oxygen.', image: '' }, { front: 'Hazard', back: 'Anything that could cause harm.', image: '' }, { front: 'Risk', back: 'How likely harm is.', image: '' }] } },
+      { id: 'sort01', type: 'sortcards', name: 'Sort into categories', data: {} });
+    await chrome.storage.local.set({ [k]: c });
+  });
+  const flipCode = '[[RiseUp: flipcards flip01]]';
+  const sortCode = '[[RiseUp: sortcards sort01]]';
 
   // "Paste" the codes into the lesson; chips appear beside them in the editor.
   markers = [flipCode, statCode, '[[RiseUp: hero zzzzzz]]', sortCode];
   await page.reload();
   await host.locator('.bv').nth(2).waitFor({ state: 'attached' });
-  assert.deepEqual(await host.locator('.bv-edit').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), ['Edit Flip cards', 'Edit Stat row', 'Edit Sort into categories']);
+  assert.deepEqual(await host.locator('.bv-edit').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), ['Edit Flip cards', 'Edit Statistics', 'Edit Sort into categories']);
   await page.locator('[data-block-id="m2"]').scrollIntoViewIfNeeded();
   await host.locator('.chip').first().waitFor();
   assert.deepEqual(await host.locator('.chip').allTextContents(), ['Unknown block'], 'a code with no block keeps its chip');
@@ -268,8 +279,8 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await host.locator('.drawer h2', { hasText: 'Flip cards' }).waitFor();
   await host.locator('.drawer').getByRole('button', { name: 'Close' }).click();
   await page.locator('[data-block-id="m1"]').scrollIntoViewIfNeeded();
-  await host.locator('.bv-edit[aria-label="Edit Stat row"]').click();
-  await host.locator('.drawer h2', { hasText: 'Stat row' }).waitFor();
+  await host.locator('.bv-edit[aria-label="Edit Statistics"]').click();
+  await host.locator('.drawer h2', { hasText: 'Statistics' }).waitFor();
   await shot(page, '5-editor-chips');
   await host.locator('.drawer').getByRole('button', { name: 'Done' }).click();
 
@@ -357,7 +368,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await tools.click('#backup-all');
   const backupPath = await (await bdl).path();
   const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
-  assert.equal(backup.courses.TESTCOURSE123.components.length, 4);
+  assert.equal(backup.courses.TESTCOURSE123.components.length, 5);
   tools.once('dialog', (d) => d.accept());
   await tools.click('#delete');
   await tools.locator('#backup-status', { hasText: 'Deleted' }).waitFor();
@@ -365,7 +376,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   tools.once('dialog', (d) => d.accept());
   await tools.setInputFiles('#restore-input', backupPath);
   await tools.locator('#backup-status', { hasText: 'Restored 1 course' }).waitFor();
-  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 4);
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 5);
 
   // Open the published course from disk: blocks work without the extension.
   const dir = path.join(profile, 'unzipped');

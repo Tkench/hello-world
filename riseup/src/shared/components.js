@@ -127,7 +127,7 @@
   };
 
   TYPES.stats = {
-    label: 'Stat row', kind: 'template',
+    label: 'Statistics', kind: 'template',
     description: 'Key numbers that count up as the learner scrolls to them.',
     fields: [
       { key: 'title', label: 'Heading (optional)', type: 'text' },
