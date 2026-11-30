@@ -1197,25 +1197,25 @@ test('timeline: four layouts; selecting a point shows more information; keyboard
     assert.ok(node.querySelector('.ru-tlx-' + layout), layout);
     assert.equal(node.querySelectorAll('.ru-tlx-item').length, 5);
     assert.equal(node.querySelectorAll('.ru-tlx-item.is-done').length, 3, 'points up to "Now" are done');
-    assert.equal(node.querySelectorAll('.ru-tlx-now').length, 1);
+    assert.equal(node.querySelectorAll('.ru-tlx-item.is-now').length, 1);
+    if (layout !== 'steps') assert.equal(node.querySelectorAll('.ru-tlx-now').length, 1);
     const btns = node.querySelectorAll('.ru-tlx-btn');
+    const lis = node.querySelectorAll('.ru-tlx-item');
     btns[1].click();
     assert.equal(btns[1].getAttribute('aria-expanded'), 'true');
-    if (layout === 'vertical') {
-      assert.ok(node.querySelectorAll('.ru-tlx-item')[1].classList.contains('is-selected'));
-      assert.match(node.querySelectorAll('.ru-tlx-more')[1].textContent, /warn people/);
-      btns[1].click();
-      assert.equal(btns[1].getAttribute('aria-expanded'), 'false', 'clicking again closes it');
-    } else {
-      const panel = node.querySelector('.ru-tlx-detail');
-      assert.match(panel.textContent, /Make it safe/);
-      assert.match(panel.textContent, /2 of 5/);
-      btns[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      assert.match(panel.textContent, /Report it/);
-      assert.equal(btns[1].getAttribute('aria-expanded'), 'false');
-      panel.querySelector('.ru-tlx-detail-nav button').click(); // Previous
-      assert.match(panel.textContent, /Make it safe/);
-    }
+    assert.ok(lis[1].classList.contains('is-selected'), 'the card opens in place');
+    const more = node.querySelector('#' + btns[1].getAttribute('aria-controls'));
+    assert.ok(lis[1].querySelector('.ru-tlx-card').contains(more), 'the information is inside the card');
+    assert.ok(!btns[1].contains(more), 'and outside the button, so screen readers can read it');
+    assert.match(more.textContent, /warn people/);
+    assert.equal(node.querySelector('.ru-tlx-detail'), null, 'no panel underneath');
+    btns[2].click();
+    assert.ok(lis[1].classList.contains('is-selected') && lis[2].classList.contains('is-selected'), 'several can be open');
+    btns[1].click();
+    assert.equal(btns[1].getAttribute('aria-expanded'), 'false', 'clicking again closes it');
+    btns[0].focus();
+    btns[0].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: layout === 'vertical' ? 'ArrowDown' : 'ArrowRight', bubbles: true }));
+    assert.equal(doc.activeElement, btns[1], 'arrow keys move between points');
     if (layout === 'wave') assert.ok(node.querySelector('.ru-tlx-wave svg path.ru-tlx-wave-fg'));
   }
   // Older timelines (title, date, text only) still render.
