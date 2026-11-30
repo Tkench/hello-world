@@ -1254,3 +1254,34 @@ test('timeline progress line: fills fully, to "Now", or as the learner opens poi
     assert.equal(done(again), 3, layout + ': remembered');
   }
 });
+
+test('animated text: every effect renders, picked-out words, and font, size and colour settings', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-extra.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+  const doc = dom.window.document;
+  const def = comps.TYPES.animtext;
+  const text = 'Small actions prevent big incidents every day.';
+  for (const effect of ['words', 'side', 'scale', 'letters', 'typewriter', 'highlight', 'punch', 'panel', 'decode', 'shimmer']) {
+    const node = comps.renderComponent(doc, { id: 'a' + effect, type: 'animtext', data: Object.assign(def.defaults(), { effect, text, highlight: 'big incidents, day' }) }, { static: true });
+    const p = node.querySelector('.ru-at');
+    assert.ok(p.classList.contains('ru-at-' + effect), effect);
+    assert.equal(p.getAttribute('aria-label'), text, effect + ': read as one sentence');
+    const shown = p.textContent.replace(/\s+/g, ' ').trim();
+    if (effect === 'panel') assert.ok(shown.startsWith('WARNING') && shown.endsWith(text), effect + ': ' + shown);
+    else assert.equal(shown, text, effect + ': shows the full text in the editor');
+  }
+  const hi = comps.renderComponent(doc, { id: 'h', type: 'animtext', data: Object.assign(def.defaults(), { effect: 'highlight', text, highlight: 'big incidents, day' }) }, { static: true });
+  assert.deepEqual(Array.from(hi.querySelectorAll('.ru-at-mk')).map((m) => m.textContent), ['big incidents', 'day.'], 'one marker per run of picked-out words');
+  const pu = comps.renderComponent(doc, { id: 'p', type: 'animtext', data: Object.assign(def.defaults(), { effect: 'punch', text, highlight: 'big incidents' }) }, { static: true });
+  assert.deepEqual(Array.from(pu.querySelectorAll('.ru-at-box')).map((b) => b.textContent), ['big incidents'], 'neighbouring picked-out words share one box');
+  const ws = comps.renderComponent(doc, { id: 'w', type: 'animtext', data: Object.assign(def.defaults(), { effect: 'words', text, highlight: 'big' }) }, { static: true });
+  assert.deepEqual(Array.from(ws.querySelectorAll('.is-hl')).map((w) => w.textContent), ['big']);
+  const styled = comps.renderComponent(doc, { id: 's', type: 'animtext', data: Object.assign(def.defaults(), { font: 'Lora', size: 'custom', sizePx: 40, weight: '400', color: '#112233', hlColor: '#ffcc00' }) }, { static: true });
+  const st = styled.querySelector('.ru-at').getAttribute('style');
+  for (const part of ['--at-font: "Lora"', '--at-size: 40px', '--at-weight: 400', '--at-ink: #112233', '--at-hl: #ffcc00']) assert.ok(st.includes(part), part + ' in ' + st);
+  const bad = comps.renderComponent(doc, { id: 'b', type: 'animtext', data: Object.assign(def.defaults(), { font: 'x"; color: red', color: 'red; x' }) }, { static: true });
+  const bs = bad.querySelector('.ru-at').getAttribute('style') || '';
+  assert.ok(!bs.includes('--at-font') && !bs.includes('red'), 'unsafe values are ignored: ' + bs);
+});

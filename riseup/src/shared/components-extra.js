@@ -251,62 +251,135 @@
     description: 'A headline or statement that animates in as learners scroll to it.',
     fields: [
       { key: 'text', label: 'Text', type: 'textarea' },
-      { key: 'effect', label: 'Animation', type: 'select', options: [['words', 'Words rise in'], ['typewriter', 'Typewriter'], ['letters', 'Letters fade in'], ['highlight', 'Highlighter sweep'], ['decode', 'Decode'], ['shimmer', 'Colour shimmer']] },
-      { key: 'highlight', label: 'Words to highlight (Highlighter sweep)', type: 'text' },
-      { key: 'size', label: 'Size', type: 'select', options: [['large', 'Large'], ['xl', 'Extra large'], ['medium', 'Medium']] },
+      { key: 'effect', label: 'Animation', type: 'select', options: [
+        ['words', 'Words rise in'], ['side', 'Words slide in from the side'], ['scale', 'Words scale up'], ['letters', 'Letters fade in'],
+        ['typewriter', 'Typewriter'], ['highlight', 'Highlighter pen'], ['punch', 'Punchline: words appear, then a box sweeps across key words'],
+        ['panel', 'Warning panel: frame draws on and a label pops in'], ['decode', 'Decode'], ['shimmer', 'Colour shimmer']] },
+      { key: 'highlight', label: 'Words to pick out (separate phrases with commas)', type: 'text', placeholder: 'big incidents' },
+      { key: 'label', label: 'Panel label (Warning panel)', type: 'text', placeholder: 'WARNING' },
+      { key: 'font', label: 'Font', type: 'font' },
+      { key: 'size', label: 'Size', type: 'select', options: [['medium', 'Medium'], ['large', 'Large'], ['xl', 'Extra large'], ['custom', 'Exact size']] },
+      { key: 'sizePx', label: 'Exact size in pixels (when Size is Exact size)', type: 'number', min: 10, max: 160 },
+      { key: 'weight', label: 'Weight', type: 'select', options: [['800', 'Extra bold'], ['700', 'Bold'], ['600', 'Semi-bold'], ['400', 'Regular']] },
+      { key: 'color', label: 'Text colour (blank for the course colour)', type: 'color' },
+      { key: 'hlColor', label: 'Highlight colour (blank for the course accent)', type: 'color' },
       { key: 'align', label: 'Alignment', type: 'select', options: [['left', 'Left'], ['center', 'Centre']] },
       { key: 'replay', label: 'Replay when selected', type: 'checkbox' },
     ],
-    defaults: () => ({ text: 'Small actions prevent big incidents.', effect: 'words', highlight: 'big incidents', size: 'large', align: 'left', replay: true }),
+    defaults: () => ({ text: 'Small actions prevent big incidents.', effect: 'words', highlight: 'big incidents', label: 'WARNING', font: '', size: 'large', sizePx: null, weight: '800', color: '', hlColor: '', align: 'left', replay: true }),
     render(doc, d, ctx) {
       const win = doc.defaultView;
       const text = String(d.text || '');
-      const effect = d.effect || 'words';
-      const box = el(doc, 'p', { class: 'ru-at ru-at-' + effect + ' ru-at-' + (d.size || 'large') + ' ru-al-' + (d.align || 'left'), 'aria-label': text });
-      const still = reducedMotion(win) || (ctx && ctx.static);
+      const effect = ['words', 'side', 'scale', 'letters', 'typewriter', 'highlight', 'punch', 'panel', 'decode', 'shimmer'].includes(d.effect) ? d.effect : 'words';
+      const size = ['medium', 'large', 'xl', 'custom'].includes(d.size) ? d.size : 'large';
+      const still = reducedMotion(win) || Boolean(ctx && ctx.static);
+
+      // Look: font, size, weight and colours, as CSS variables the styles below use.
+      const css = [];
+      const family = String(d.font || '').trim();
+      if (family === 'body') css.push('--at-font: var(--ru-body-font, inherit)');
+      else if (family && /^[A-Za-z0-9 \-]{1,60}$/.test(family)) css.push('--at-font: "' + family + '", var(--ru-heading-font, inherit), sans-serif');
+      if (size === 'custom' && Number(d.sizePx) >= 10) css.push('--at-size: ' + Math.min(160, Number(d.sizePx)) + 'px');
+      if (/^[4-8]00$/.test(String(d.weight || ''))) css.push('--at-weight: ' + d.weight);
+      const ink = RU._safeColor(d.color);
+      if (ink) css.push('--at-ink: ' + ink);
+      const hl = RU._safeColor(d.hlColor);
+      if (hl) css.push('--at-hl: ' + hl, '--at-hl-ink: ' + RU.inkFor(hl));
+
+      const box = el(doc, 'p', { class: 'ru-at ru-at-' + effect + ' ru-at-' + size + ' ru-al-' + (d.align || 'left'), 'aria-label': text, style: css.join(';') || null });
       let timers = [];
+      const later = (fn, ms) => timers.push(setTimeout(fn, ms));
       const clear = () => { timers.forEach((t) => clearTimeout(t)); timers = []; };
+
+      // Which characters belong to a picked-out phrase.
+      const picked = new Array(text.length).fill(false);
+      String(d.highlight || '').split(',').map((p) => p.trim()).filter(Boolean).forEach((phrase) => {
+        const low = text.toLowerCase();
+        const p = phrase.toLowerCase();
+        for (let at = low.indexOf(p); at >= 0; at = low.indexOf(p, at + p.length)) for (let k = at; k < at + p.length; k++) picked[k] = true;
+      });
+      // Words and the spaces between them, each word knowing whether it is picked out.
+      const tokens = [];
+      text.replace(/\s+|\S+/g, (m, offset) => { tokens.push({ t: m, space: /^\s/.test(m), hl: !/^\s/.test(m) && picked.slice(offset, offset + m.length).some(Boolean) }); return m; });
 
       function build() {
         clear();
         box.classList.remove('is-in');
         box.replaceChildren();
-        const inner = el(doc, 'span', { 'aria-hidden': 'true' });
-        box.appendChild(inner);
-        if (effect === 'words') {
-          text.split(/(\s+)/).forEach((w, i) => inner.appendChild(/\s/.test(w) ? doc.createTextNode(w) : el(doc, 'span', { class: 'ru-at-w', style: '--ru-i:' + i, text: w })));
-        } else if (effect === 'letters') {
-          Array.from(text).forEach((ch, i) => inner.appendChild(ch === ' ' ? doc.createTextNode(' ') : el(doc, 'span', { class: 'ru-at-l', style: '--ru-i:' + i, text: ch })));
+        const inner = el(doc, 'span', { class: 'ru-at-inner', 'aria-hidden': 'true' });
+        let w = 0;
+        let k = 0;
+        if (effect === 'words' || effect === 'side' || effect === 'scale') {
+          for (const tok of tokens) inner.appendChild(tok.space ? doc.createTextNode(tok.t) : el(doc, 'span', { class: 'ru-at-w' + (tok.hl ? ' is-hl' : ''), style: '--ru-i:' + (w++), text: tok.t }));
+        } else if (effect === 'letters' || effect === 'typewriter' || effect === 'decode') {
+          // Letters stay inside their word, so words never break across lines.
+          let li = 0;
+          for (const tok of tokens) {
+            if (tok.space) { inner.appendChild(doc.createTextNode(tok.t)); li += tok.t.length; continue; }
+            inner.appendChild(el(doc, 'span', { class: 'ru-at-word' + (tok.hl ? ' is-hl' : '') }, Array.from(tok.t).map((ch) => el(doc, 'span', { class: 'ru-at-l', style: '--ru-i:' + (li++), 'data-ch': ch, text: ch }))));
+          }
         } else if (effect === 'highlight') {
-          const hl = String(d.highlight || '').trim();
-          const i = hl ? text.toLowerCase().indexOf(hl.toLowerCase()) : -1;
-          if (i >= 0) inner.append(text.slice(0, i), el(doc, 'mark', { class: 'ru-at-mark', text: text.slice(i, i + hl.length) }), text.slice(i + hl.length));
-          else inner.append(el(doc, 'mark', { class: 'ru-at-mark', text }));
+          // Each run of picked-out words gets one marker stroke behind it, drawn left to right;
+          // if a run wraps, each line's part gets its own neat stroke.
+          let mk = null;
+          tokens.forEach((tok, ti) => {
+            if (tok.space) {
+              const node = doc.createTextNode(tok.t);
+              if (mk && tokens[ti + 1] && tokens[ti + 1].hl) mk.appendChild(node);
+              else { mk = null; inner.appendChild(node); }
+            } else if (tok.hl) {
+              if (!mk) { mk = el(doc, 'span', { class: 'ru-at-mk', style: '--ru-k:' + (k++) }); inner.appendChild(mk); }
+              mk.appendChild(doc.createTextNode(tok.t));
+            } else { mk = null; inner.appendChild(doc.createTextNode(tok.t)); }
+          });
+        } else if (effect === 'punch') {
+          // Words pop in one by one; runs of picked-out words share one box that sweeps across them.
+          let boxEl = null;
+          tokens.forEach((tok, ti) => {
+            if (tok.space) {
+              const node = doc.createTextNode(tok.t);
+              if (boxEl && tokens[ti + 1] && tokens[ti + 1].hl) boxEl.appendChild(node);
+              else { boxEl = null; inner.appendChild(node); }
+              return;
+            }
+            const word = el(doc, 'span', { class: 'ru-at-w', style: '--ru-i:' + (w++), text: tok.t });
+            if (tok.hl) {
+              if (!boxEl) { boxEl = el(doc, 'span', { class: 'ru-at-box', style: '--ru-k:' + (k++) }); inner.appendChild(boxEl); }
+              boxEl.appendChild(word);
+            } else { boxEl = null; inner.appendChild(word); }
+          });
+          inner.querySelectorAll('.ru-at-box').forEach((b) => b.appendChild(el(doc, 'span', { class: 'ru-at-pointer', 'aria-hidden': 'true' })));
+          box.style.setProperty('--ru-n', String(w));
+        } else if (effect === 'panel') {
+          const body = el(doc, 'span', { class: 'ru-at-panel-text' });
+          for (const tok of tokens) body.appendChild(tok.space ? doc.createTextNode(tok.t) : tok.hl ? el(doc, 'span', { class: 'is-hl', text: tok.t }) : doc.createTextNode(tok.t));
+          inner.append(el(doc, 'span', { class: 'ru-at-frame' }), el(doc, 'span', { class: 'ru-at-tab', text: String(d.label || 'WARNING') }), body);
         } else {
           inner.textContent = text;
         }
+        box.appendChild(inner);
         return inner;
       }
 
       function play() {
         const inner = build();
-        if (still) { box.classList.add('is-in'); return; }
+        if (still) { inner.querySelectorAll('.ru-at-l').forEach((l) => l.classList.add('is-on')); box.classList.add('is-in'); return; }
         // Next frame, so the start state is painted first.
         win.requestAnimationFrame(() => win.requestAnimationFrame(() => box.classList.add('is-in')));
+        const letters = Array.from(inner.querySelectorAll('.ru-at-l'));
         if (effect === 'typewriter') {
-          inner.textContent = '';
           const caret = el(doc, 'span', { class: 'ru-at-caret', 'aria-hidden': 'true' });
-          box.appendChild(caret);
-          Array.from(text).forEach((ch, i) => timers.push(setTimeout(() => { inner.textContent += ch; }, 300 + i * 45)));
-          timers.push(setTimeout(() => caret.remove(), 300 + text.length * 45 + 1500));
+          letters.forEach((l, i) => later(() => { l.classList.add('is-on'); l.after(caret); }, 300 + i * 55));
+          if (!letters.length) inner.appendChild(caret);
+          later(() => caret.remove(), 300 + letters.length * 55 + 1600);
         } else if (effect === 'decode') {
           const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*';
-          const steps = 18;
+          const steps = 22;
           for (let s = 0; s <= steps; s++) {
-            timers.push(setTimeout(() => {
-              const done = Math.floor((s / steps) * text.length);
-              inner.textContent = Array.from(text).map((ch, i) => (i < done || ch === ' ' ? ch : glyphs[Math.floor(Math.random() * glyphs.length)])).join('');
-            }, 200 + s * 55));
+            later(() => {
+              const done = Math.floor((s / steps) * letters.length);
+              letters.forEach((l, i) => { l.textContent = i < done ? l.getAttribute('data-ch') : glyphs[Math.floor(Math.random() * glyphs.length)]; });
+            }, 200 + s * 70);
           }
         }
       }
@@ -890,20 +963,55 @@
 .ru-c .ru-np .ru-q { display: flex; gap: 10px; align-items: flex-start; }
 .ru-c .ru-np-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--ru-accent); color: var(--ru-accent-ink); }
 /* Animated text */
-.ru-c .ru-at { margin: 0; font-family: var(--ru-heading-font, inherit); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: var(--ru-ink); }
-.ru-c .ru-at-medium { font-size: 1.6em; } .ru-c .ru-at-large { font-size: clamp(1.9em, 4vw, 2.8em); } .ru-c .ru-at-xl { font-size: clamp(2.4em, 6vw, 4.2em); }
+.ru-c .ru-at { --at-ink: var(--ru-ink); --at-hl: var(--ru-accent); --at-hl-ink: var(--ru-accent-ink, #fff); position: relative; margin: 0; font-family: var(--at-font, var(--ru-heading-font, inherit)); font-weight: var(--at-weight, 800); letter-spacing: -.02em; line-height: 1.2; color: var(--at-ink); }
+.ru-c .ru-at-medium { font-size: 1.6em; } .ru-c .ru-at-large { font-size: clamp(1.9em, 4vw, 2.8em); } .ru-c .ru-at-xl { font-size: clamp(2.4em, 6vw, 4.2em); } .ru-c .ru-at-custom { font-size: var(--at-size, 2.4em); }
 .ru-c .ru-at-replay { cursor: pointer; }
-.ru-c .ru-at-w { display: inline-block; opacity: 0; transform: translateY(.6em); transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(var(--ru-i) * 45ms); }
-.ru-c .ru-at-l { display: inline-block; opacity: 0; filter: blur(6px); transition: opacity .5s, filter .5s; transition-delay: calc(var(--ru-i) * 28ms); }
-.ru-c .ru-at.is-in .ru-at-w, .ru-c .ru-at.is-in .ru-at-l { opacity: 1; transform: none; filter: none; }
-.ru-c .ru-at-mark { background: linear-gradient(transparent 55%, color-mix(in srgb, var(--ru-accent) 45%, transparent) 55%) no-repeat 0 0 / 0% 100%; color: inherit; transition: background-size 1.1s cubic-bezier(.3,.7,.2,1) .2s; padding: 0 .05em; }
-.ru-c .ru-at.is-in .ru-at-mark { background-size: 100% 100%; }
-.ru-c .ru-at-caret { display: inline-block; width: .08em; height: .95em; margin-left: .05em; vertical-align: -.1em; background: var(--ru-accent); animation: ru-blink 1s steps(2) infinite; }
-@keyframes ru-blink { 50% { opacity: 0; } }
+.ru-c .ru-at .is-hl { color: var(--at-hl); }
+.ru-c .ru-at-word { display: inline-block; white-space: nowrap; }
+/* Words rise, slide or scale in */
+.ru-c .ru-at-w { display: inline-block; opacity: 0; transition: opacity .6s ease, transform .8s cubic-bezier(.2,.8,.2,1), color .4s ease; transition-delay: calc(var(--ru-i) * 70ms); }
+.ru-c .ru-at-words .ru-at-w { transform: translateY(.6em); }
+.ru-c .ru-at-side .ru-at-w { transform: translateX(-1.2em); filter: blur(4px); transition-property: opacity, transform, filter, color; }
+.ru-c .ru-at-scale .ru-at-w { transform: scale(.4); transform-origin: 50% 80%; transition-timing-function: ease, cubic-bezier(.34,1.56,.64,1), ease; }
+.ru-c .ru-at.is-in .ru-at-w { opacity: 1; transform: none; filter: none; }
+/* Letters */
+.ru-c .ru-at-letters .ru-at-l { display: inline-block; opacity: 0; filter: blur(6px); transition: opacity .5s, filter .5s; transition-delay: calc(var(--ru-i) * 32ms); }
+.ru-c .ru-at-letters.is-in .ru-at-l { opacity: 1; filter: none; }
+/* Typewriter: letters keep their place and appear in turn */
+.ru-c .ru-at-typewriter .ru-at-l { visibility: hidden; }
+.ru-c .ru-at-typewriter .ru-at-l.is-on { visibility: visible; }
+.ru-c .ru-at-caret { display: inline-block; width: .08em; height: .95em; margin-left: .04em; margin-right: -.12em; vertical-align: -.1em; background: var(--at-hl); animation: ru-blink 1s steps(2) infinite; }
 .ru-c .ru-at-decode { font-variant-numeric: tabular-nums; }
-.ru-c .ru-at-shimmer > span { background: linear-gradient(100deg, var(--ru-ink) 30%, var(--ru-accent) 50%, var(--ru-ink) 70%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Highlighter pen: one stroke per word, behind the letters, drawn left to right in turn */
+.ru-c .ru-at-mk { padding: 0 .08em; margin: 0 -.08em; border-radius: .18em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(color-mix(in srgb, var(--at-hl) 38%, transparent), color-mix(in srgb, var(--at-hl) 38%, transparent)) no-repeat 0 85% / 0% 80%; transition: background-size .9s cubic-bezier(.4,.6,.3,1); transition-delay: calc(.35s + var(--ru-k) * .6s); }
+.ru-c .ru-at-highlight.is-in .ru-at-mk { background-size: 100% 80%; }
+/* Punchline: words pop in, then a solid box sweeps across the key words with a pointer */
+.ru-c .ru-at-punch .ru-at-w { transform: translateY(.35em) scale(.92); transition-duration: .35s, .45s, .3s; transition-delay: calc(var(--ru-i) * 110ms), calc(var(--ru-i) * 110ms), calc(var(--ru-n) * 110ms + .3s + var(--ru-k, 0) * .5s); }
+.ru-c .ru-at-box { position: relative; z-index: 0; display: inline; padding: 0 .1em; margin: 0 -.1em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ru-c .ru-at-box::before { content: ""; position: absolute; z-index: -1; left: 0; top: .06em; bottom: 0; width: 100%; background: var(--at-hl); transform: scaleX(0); transform-origin: left center; transition: transform .55s cubic-bezier(.6,0,.2,1); transition-delay: calc(var(--ru-n) * 110ms + .2s + var(--ru-k) * .5s); }
+.ru-c .ru-at-punch.is-in .ru-at-box::before { transform: scaleX(1); }
+.ru-c .ru-at-punch.is-in .ru-at-box .ru-at-w { color: var(--at-hl-ink); }
+.ru-c .ru-at-pointer { position: absolute; top: 72%; left: 0; width: .42em; height: .42em; pointer-events: none; opacity: 0; background: var(--at-hl); clip-path: polygon(0 0, 100% 62%, 52% 62%, 30% 100%); filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+.ru-c .ru-at-punch.is-in .ru-at-pointer { animation: ru-at-point .9s cubic-bezier(.6,0,.2,1) both; animation-delay: calc(var(--ru-n) * 110ms + .05s + var(--ru-k) * .5s); }
+@keyframes ru-at-point { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 75% { left: 100%; opacity: 1; } 100% { left: 100%; opacity: 0; } }
+/* Warning panel: frame draws on from the middle, label pops in, text fades up */
+.ru-c .ru-at-panel > .ru-at-inner { position: relative; display: block; padding: 1.1em 1.2em .9em; margin-top: .6em; }
+.ru-c .ru-at-panel.ru-al-center > .ru-at-inner { text-align: center; }
+.ru-c .ru-at-frame { position: absolute; inset: 0; border: max(2px, .06em) solid var(--at-hl); border-radius: .35em; pointer-events: none; clip-path: inset(0 50% 0 50%); transition: clip-path .9s cubic-bezier(.6,0,.2,1) .1s; }
+.ru-c .ru-at-tab { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%) scale(0); padding: .12em .7em; border-radius: .3em; background: var(--at-hl); color: var(--at-hl-ink); font-size: .55em; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; transition: transform .5s cubic-bezier(.34,1.7,.64,1) .8s; }
+.ru-c .ru-at-panel-text { display: block; font-size: .62em; font-weight: 600; letter-spacing: 0; line-height: 1.45; opacity: 0; transform: translateY(.5em); transition: opacity .7s ease 1.1s, transform .7s cubic-bezier(.2,.8,.2,1) 1.1s; }
+.ru-c .ru-at-panel.is-in .ru-at-frame { clip-path: inset(0 0 0 0); }
+.ru-c .ru-at-panel.is-in .ru-at-tab { transform: translate(-50%, -50%) scale(1); }
+.ru-c .ru-at-panel.is-in .ru-at-panel-text { opacity: 1; transform: none; }
+/* Colour shimmer */
+.ru-c .ru-at-shimmer > span { background: linear-gradient(100deg, var(--at-ink) 40%, var(--at-hl) 50%, var(--at-ink) 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ru-c .ru-at-shimmer.is-in > span { animation: ru-shimmer 2.4s ease-in-out 1; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) {
+  .ru-c .ru-at *, .ru-c .ru-at *::before { transition: none !important; animation: none !important; }
+  .ru-c .ru-at-typewriter .ru-at-l { visibility: visible; }
+}
 @keyframes ru-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ru-blink { 50% { opacity: 0; } }
 /* Stats reveal */
 .ru-c .ru-st { padding: clamp(20px, 4vw, 36px); border-radius: calc(var(--ru-radius) + 4px); }
 .ru-c .ru-st-dark { background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--ru-accent) 18%, #14110f), #070707 60%); color: #f2f2f2; }
@@ -1058,7 +1166,7 @@
 .ru-c .ru-cl-done:empty { display: none; }
 .ru-c .ru-cl.is-celebrate .ru-cl-done { animation: ru-collect .7s cubic-bezier(.2,.8,.2,1.4); }
 @media (prefers-reduced-motion: reduce) {
-  .ru-c .ru-at-w, .ru-c .ru-at-l, .ru-c .ru-at-mark, .ru-c .ru-st-row, .ru-c .ru-sw-card, .ru-c .ru-cl-main::after, .ru-c .ru-tm-bar { transition: none !important; }
+  .ru-c .ru-at-w, .ru-c .ru-at-l, .ru-c .ru-st-row, .ru-c .ru-sw-card, .ru-c .ru-cl-main::after, .ru-c .ru-tm-bar { transition: none !important; }
   .ru-c .ru-tm.is-running .ru-tm-face, .ru-c .ru-dv-chev, .ru-c .ru-at-caret, .ru-c .ru-at-shimmer.is-in > span { animation: none !important; }
 }
 `;

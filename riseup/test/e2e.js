@@ -217,6 +217,10 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   assert.equal(await drawer.locator('h2').textContent(), 'Animated text');
   await drawer.locator('label.field', { hasText: /^Text/ }).locator('textarea').fill('Fire triangle');
   await host.locator('.bv .ru-c-animtext', { hasText: 'Fire triangle' }).waitFor({ state: 'attached' }); // the block in the lesson updates
+  // Choosing a Google font for the block adds it to the course's fonts, so it loads and publishes.
+  await drawer.locator('label.field', { hasText: /^Font/ }).locator('select').selectOption('Lora');
+  await page.waitForFunction(() => { const v = document.querySelector('riseup-panel').shadowRoot.querySelector('.bv .ru-at'); return v && /Lora/.test(v.getAttribute('style') || ''); });
+  assert.ok(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].fonts.some((f) => f.family === 'Lora')), 'font added to the course');
   assert.equal(await drawer.locator('label.field', { hasText: 'Background' }).locator('select').inputValue(), 'none', 'new blocks have no background');
   assert.ok(await host.locator('.bv-editing').count() === 1, 'the block being edited is highlighted');
   await shot(page, '4-block-editor');

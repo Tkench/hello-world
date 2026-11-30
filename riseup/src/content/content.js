@@ -724,6 +724,7 @@
         case 'select': return field(f.label, selectInput(v, f.options, set));
         case 'checkbox': return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(v), onchange: (e) => set(e.target.checked) }), f.label);
         case 'image': return field(f.label, imageInput(v, set), 'stack');
+        case 'font': return field(f.label, fontSelect(v, set));
         case 'list': return listField(f, data, changed);
         default: return null;
       }
@@ -742,6 +743,30 @@
           h('button', { class: 'icon-btn', type: 'button', title: 'Move down', 'aria-label': 'Move down', disabled: i === items.length - 1, onclick: () => { items.splice(i + 1, 0, items.splice(i, 1)[0]); changed(); panel.render(); } }, '↓'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Remove', 'aria-label': 'Remove ' + (f.itemLabel || 'item') + ' ' + (i + 1), disabled: items.length <= (f.min || 0), onclick: () => { items.splice(i, 1); changed(); panel.render(); } }, svg('trash'))),
         formFields(f.fields, it, changed))));
+  }
+
+  /**
+   * Font picker for a block: the course's heading and body fonts, fonts already added to
+   * the course, and popular Google fonts. Picking a Google font adds it to the course's
+   * fonts, so it loads in the editor and is included when the course is published.
+   */
+  function fontSelect(value, onChange) {
+    const cfg = state.config;
+    const added = cfg.fonts.map((f) => f.family);
+    const more = RU.SUGGESTED_FONTS.filter((f) => !added.includes(f));
+    const opt = (v, label) => h('option', { value: v, selected: (value || '') === v }, label);
+    const select = h('select', { onchange: (e) => {
+      const v = e.target.value;
+      if (v && v !== 'body' && !cfg.fonts.some((f) => f.family === v)) {
+        const family = RU.safeFamily(v);
+        if (family) { cfg.fonts.push({ family, weights: [400, 700], italic: false }); saveConfig({ now: true }); applyAll(); }
+      }
+      onChange(v);
+    } },
+      opt('', 'Course heading font'), opt('body', 'Course body font'),
+      added.length ? h('optgroup', { label: 'Fonts in this course' }, added.map((f) => opt(f, f))) : null,
+      h('optgroup', { label: 'More fonts (added to the course)' }, more.map((f) => opt(f, f))));
+    return select;
   }
 
   /** Image picker: upload (resized and stored with the block) or a web address. */
