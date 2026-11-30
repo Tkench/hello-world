@@ -625,7 +625,7 @@
       cfg.components.length ? [
         h('p', { class: 'group-label' }, 'In this course'),
         h('ul', { class: 'list' }, cfg.components.map((c) => h('li', { class: 'item' },
-          h('button', { class: 'grow', type: 'button', onclick: () => { editingId = c.id; panel.render(); } },
+          h('button', { class: 'grow', type: 'button', onclick: () => panel.openBlock(c.id) },
             c.name || RU.TYPES[c.type].label, h('span', { class: 'sub' }, RU.TYPES[c.type] ? RU.TYPES[c.type].label + ' · ' + c.id : c.type)),
           h('button', { class: 'icon-btn', type: 'button', title: 'Show in the lesson', 'aria-label': 'Show ' + (c.name || RU.TYPES[c.type].label) + ' in the lesson', onclick: () => showInLesson(c) }, svg('find'))))),
       ] : null,
@@ -1273,9 +1273,87 @@
       panel.render();
     };
 
+    // ---------- Edit sidebar: edits a RiseUp block the way Rise edits its own blocks
+    /*
+     * A white sidebar slides in from the left with the block's fields. Every
+     * change shows on the block in the lesson straight away. It replaces the
+     * dark RiseUp panel for editing blocks.
+     */
+    const drawerLayer = h('div', { class: 'ru drawer-host' });
+    shadow.insertBefore(drawerLayer, wrap);
+    let drawerId = null;
+    let drawerTimer = 0;
+    const refreshLessonSoon = () => { clearTimeout(drawerTimer); drawerTimer = setTimeout(applyMarks, 120); };
+
+    function renderDrawer() {
+      const comp = drawerId && component(drawerId);
+      document.removeEventListener('keydown', onDrawerKey, true);
+      if (!comp || !RU.TYPES[comp.type]) { drawerId = null; drawerLayer.replaceChildren(); markEditing(null); return; }
+      const def = RU.TYPES[comp.type];
+      const old = drawerLayer.querySelector('.drawer-body');
+      const scrollTop = old ? old.scrollTop : 0;
+      const fresh = !drawerLayer.querySelector('.drawer[data-id="' + comp.id + '"]');
+      const changed = () => { saveConfig({ silent: true }); refreshLessonSoon(); };
+      const body = h('div', { class: 'drawer-body' },
+        h('section', { class: 'drawer-section' },
+          h('h3', null, 'Content'),
+          field('Block name', h('input', { type: 'text', value: comp.name || '', placeholder: def.label, oninput: (e) => { comp.name = e.target.value; saveConfig({ silent: true }); refreshLessonSoon(); } }), 'stack'),
+          formFields(def.fields, comp.data, changed)),
+        h('section', { class: 'drawer-section' },
+          h('h3', null, 'Style'),
+          backgroundSection(comp, changed)));
+      const aside = h('aside', { class: 'drawer' + (fresh ? ' drawer-in' : ''), 'data-id': comp.id, role: 'dialog', 'aria-label': 'Edit ' + (comp.name || def.label) },
+        h('header', { class: 'drawer-head' },
+          h('div', { class: 'drawer-titles' }, h('span', { class: 'drawer-kind' }, def.label), h('h2', null, comp.name || def.label)),
+          h('button', { class: 'drawer-x', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: closeDrawer }, svg('close'))),
+        body,
+        h('footer', { class: 'drawer-foot' },
+          h('button', { class: 'drawer-delete', type: 'button', onclick: () => {
+            if (!confirm('Delete “' + (comp.name || def.label) + '” from RiseUp? Then delete its block in Rise too (the block’s menu → Delete).')) return;
+            state.config.components = state.config.components.filter((c) => c !== comp);
+            saveConfig({ now: true }); closeDrawer(); applyMarks(); panel.render();
+          } }, svg('trash'), 'Delete'),
+          h('button', { class: 'drawer-done', type: 'button', onclick: closeDrawer }, 'Done')));
+      drawerLayer.replaceChildren(aside);
+      body.scrollTop = scrollTop;
+      document.addEventListener('keydown', onDrawerKey, true);
+      markEditing(comp.id);
+    }
+    function onDrawerKey(e) {
+      if (e.key !== 'Escape' || !drawerId) return;
+      const t = e.composedPath && e.composedPath()[0];
+      if (t && t.tagName === 'TEXTAREA') return; // let people leave a text box first
+      e.stopPropagation(); closeDrawer();
+    }
+    function closeDrawer() {
+      drawerId = null;
+      clearTimeout(drawerTimer);
+      document.removeEventListener('keydown', onDrawerKey, true);
+      const d = drawerLayer.querySelector('.drawer');
+      markEditing(null);
+      if (!d) return;
+      d.classList.add('drawer-out');
+      setTimeout(() => { if (!drawerId) drawerLayer.replaceChildren(); }, 180);
+    }
+    function markEditing(id) {
+      viewLayer.querySelectorAll('.bv').forEach((el) => el.classList.toggle('bv-editing', el.getAttribute('data-riseup-view') === id));
+    }
+    panel.isEditing = (id) => drawerId === id;
+    panel.renderDrawer = () => { if (drawerId) renderDrawer(); };
+
     panel.openBlock = (id) => {
-      open = true; tab = 'blocks'; editingId = component(id) ? id : null;
-      panel.render();
+      if (!component(id)) return;
+      editingId = null;
+      if (open) { open = false; panel.render(); }
+      if (drawerId === id && drawerLayer.querySelector('.drawer')) return;
+      drawerId = id;
+      renderDrawer();
+      const view = viewLayer.querySelector('.bv[data-riseup-view="' + id + '"]');
+      const v = view && views.find((x) => x.el === view);
+      if (v) {
+        const r = v.ed.getBoundingClientRect();
+        if (r.top < 60 || r.top > innerHeight - 120) v.ed.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
     };
 
     // ---------- RiseUp blocks inside Rise's Block library
@@ -1544,8 +1622,8 @@
       } catch (e) { return null; }
       const name = v.comp.name || RU.TYPES[v.comp.type].label;
       const el = h('div', { class: 'bv', 'data-riseup-view': v.comp.id }, stage,
-        h('button', { class: 'bv-edit', type: 'button', title: 'Edit this RiseUp block', onclick: () => panel.openBlock(v.comp.id) },
-          h('span', { class: 'mark' }, svg('pen')), name));
+        h('button', { class: 'bv-edit', type: 'button', title: 'Edit ' + name, 'aria-label': 'Edit ' + name, onclick: () => panel.openBlock(v.comp.id) },
+          svg('pen'), 'Edit'));
       el.style.visibility = 'hidden';
       viewLayer.appendChild(el);
       const height = Math.max(40, Math.ceil(stage.getBoundingClientRect().height));
@@ -1576,6 +1654,7 @@
       if (views.length && !viewStyle.isConnected) (document.head || document.documentElement).appendChild(viewStyle);
       if (!views.length && viewStyle.isConnected) viewStyle.remove();
       chipMarkers = chipsOnly;
+      if (panel.isEditing) views.forEach((v) => v.el.classList.toggle('bv-editing', panel.isEditing(v.comp.id)));
       positionChips();
     };
 
@@ -1675,6 +1754,7 @@
       panel.place();
       const body = shadow.querySelector('.body');
       if (body) body.scrollTop = scrollTop;
+      if (panel.renderDrawer) panel.renderDrawer();
     };
 
     shadow.addEventListener('focusout', () => setTimeout(() => { if (!shadow.activeElement) panel.render(true); }, 0));

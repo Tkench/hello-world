@@ -224,10 +224,54 @@ details.acc .item { background: var(--bg); }
 .bv { position: fixed; z-index: 2147483600; pointer-events: none; overflow: hidden; visibility: hidden; }
 .bv-stage { position: absolute; top: 0; left: 0; color: #1d2330; font: 16px/1.5 system-ui, sans-serif; }
 .bv-stage .ru-c .ru-bleed { width: auto; margin-left: 0; }
-.bv-edit { position: absolute; top: 8px; right: 8px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: #2b2b2b; color: #fff; font: 700 12px/1 "RiseUp Poppins", Poppins, system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); opacity: .92; }
-.bv-edit:hover { opacity: 1; }
-.bv-edit .mark { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }
-.bv-edit .mark svg { width: 11px; height: 11px; }
+.bv-edit { position: absolute; top: 10px; right: 10px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 11px; border: 1px solid #d9dce3; border-radius: 6px; background: #fff; color: #1f2329; font: 600 13px/1 "DS Inter", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.bv-edit:hover { background: #f4f5f7; }
+.bv-edit svg { width: 14px; height: 14px; }
+.bv-edit svg path { stroke: currentColor; }
+.bv-editing { outline: 2px solid #ffa34a; outline-offset: 4px; border-radius: 4px; }
+.bv-editing .bv-edit { display: none; }
+
+/* Edit sidebar: Rise-style, light, sliding in from the left */
+.drawer {
+  --bg: #ffffff; --surface: #f4f5f7; --surface-2: #e9ebef; --line: #d9dce3;
+  --fg: #1f2329; --text: #313640; --muted: #6b7280; --danger: #c23b39; --orange: #f07a2c;
+  position: fixed; z-index: 2147483647; top: 0; left: 0; bottom: 0; width: 400px; max-width: 100vw;
+  display: flex; flex-direction: column; background: #fff; color: var(--text);
+  font: 14px/1.5 "DS Inter", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 4px 0 28px rgba(0,0,0,.16); border-right: 1px solid #e4e6ea;
+}
+.drawer.drawer-in { animation: ru-drawer-in .22s cubic-bezier(.2,.8,.2,1); }
+.drawer.drawer-out { animation: ru-drawer-out .18s ease-in forwards; }
+@keyframes ru-drawer-in { from { transform: translateX(-100%); } }
+@keyframes ru-drawer-out { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .drawer.drawer-in, .drawer.drawer-out { animation: none; } }
+.drawer-head { display: flex; align-items: flex-start; gap: 10px; padding: 20px 20px 14px; border-bottom: 1px solid #e4e6ea; }
+.drawer-titles { flex: 1; min-width: 0; }
+.drawer-kind { display: block; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.drawer-head h2 { margin: 2px 0 0; font-size: 18px; font-weight: 700; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.drawer-x:hover { background: var(--surface); color: var(--fg); }
+.drawer-x svg { width: 16px; height: 16px; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 4px 20px 24px; }
+.drawer-section h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 700; color: var(--fg); }
+.drawer .field > span { color: var(--text); font-weight: 500; }
+.drawer input[type=text], .drawer input[type=number], .drawer input[type=url], .drawer select, .drawer textarea { height: 38px; border: 1px solid var(--line); border-radius: 6px; background-color: #fff; color: var(--fg); }
+.drawer textarea { height: auto; min-height: 72px; }
+.drawer input:hover, .drawer select:hover, .drawer textarea:hover { border-color: #b9bec8; }
+.drawer input:focus, .drawer select:focus, .drawer textarea:focus { outline: 2px solid #ffa34a; outline-offset: 0; border-color: transparent; }
+.drawer details.acc input, .drawer details.acc select, .drawer details.acc textarea, .drawer .lf-item input, .drawer .lf-item select, .drawer .lf-item textarea { background-color: #fff; }
+.drawer details.acc { background: #fff; border: 1px solid #e4e6ea; border-radius: 8px; }
+.drawer .lf-item { background: var(--surface); border-radius: 8px; }
+.drawer .btn { background: var(--surface-2); color: var(--fg); border-radius: 6px; }
+.drawer .btn:hover { background: #dfe2e8; }
+.drawer .icon-btn:hover { background: var(--surface-2); }
+.drawer .imgfield .thumb { background-color: var(--surface); }
+.drawer-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #e4e6ea; }
+.drawer-delete { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 0 10px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--danger); font: inherit; font-weight: 600; cursor: pointer; }
+.drawer-delete:hover { background: #fbeaea; }
+.drawer-delete svg { width: 15px; height: 15px; }
+.drawer-done { height: 36px; padding: 0 20px; border: 0; border-radius: 6px; background: #1f2329; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.drawer-done:hover { background: #393939; }
 /* Toast */
 .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483647; }
 .toast { display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px)); padding: 10px 10px 10px 12px; border-radius: 12px; background: #2b2b2b; color: #f5f5f5; font: 13px/1.45 "RiseUp Poppins", Poppins, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.3); animation: ru-toast-in .2s ease-out; }
