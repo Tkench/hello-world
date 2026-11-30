@@ -935,6 +935,7 @@
         ]);
         node.addEventListener('click', () => toggle(i));
         li.append(el(doc, 'div', { class: 'ru-tlx-card' }, [btn, more]));
+        if (layout === 'roadmap') li.append(el(doc, 'span', { class: 'ru-tlx-seg-bg', 'aria-hidden': 'true' }), el(doc, 'span', { class: 'ru-tlx-seg', 'aria-hidden': 'true' }));
         if (layout !== 'steps') li.appendChild(node);
         if (layout === 'vertical' && date) li.appendChild(el(doc, 'span', { class: 'ru-tlx-vdate', 'aria-hidden': 'true', text: it.date }));
         return li;
@@ -1066,6 +1067,13 @@
 
   const TIMELINE_CSS = `
 /* ===== Timeline (roadmap, wave, steps, vertical) ===== */
+/* Shield from the course's own list, drawing and sizing styles, which would move the points off the line. */
+.ru-c .ru-tlx, .ru-c .ru-tlx *, .ru-c .ru-tlx *::before, .ru-c .ru-tlx *::after { box-sizing: border-box; }
+.ru-c .ru-tlx ol.ru-tlx-items { margin: 0; padding: 0; list-style: none; counter-reset: none; }
+.ru-c .ru-tlx li.ru-tlx-item { margin: 0; padding: 0; list-style: none; text-indent: 0; counter-increment: none; line-height: inherit; }
+.ru-c .ru-tlx li.ru-tlx-item::before, .ru-c .ru-tlx li.ru-tlx-item::after { content: none !important; display: none !important; }
+.ru-c .ru-tlx li.ru-tlx-item::marker { content: none; }
+.ru-c .ru-tlx .ru-tlx-wave svg { width: 100% !important; height: 160px !important; max-width: none !important; max-height: none !important; }
 .ru-c .ru-tlx { --c: var(--ru-accent); --ci: var(--ru-accent-ink, #fff); --cp: var(--c); --tl-step: .55s; position: relative; }
 .ru-c .ru-tlx-item { --c: var(--ru-accent); --ci: var(--ru-accent-ink, #fff); --cp: var(--c); }
 .ru-c .ru-tlx-head { margin: 0 0 1.4em; }
@@ -1105,12 +1113,16 @@
 .ru-c .ru-tlx-roadmap { --w: 168px; --band: 64px; }
 .ru-c .ru-tlx-wave { --w: 168px; --band: 160px; }
 .ru-c .ru-tlx-roadmap .ru-tlx-items, .ru-c .ru-tlx-wave .ru-tlx-items { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: minmax(84px, auto) var(--band) minmax(84px, auto); }
-.ru-c .ru-tlx-roadmap .ru-tlx-item, .ru-c .ru-tlx-wave .ru-tlx-item { grid-row: 1 / 4; display: grid; grid-template-rows: subgrid; }
-.ru-c .ru-tlx-roadmap .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-card { position: relative; margin: 0 8px; border-radius: 12px; background: var(--ru-card); border: 1.5px solid color-mix(in srgb, var(--c) 28%, var(--ru-line)); box-shadow: 0 6px 18px rgba(0,0,0,.07); transition: border-color .25s, box-shadow .25s; }
+.ru-c .ru-tlx-roadmap li.ru-tlx-item, .ru-c .ru-tlx-wave li.ru-tlx-item { grid-row: 1 / 4; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); }
+.ru-c .ru-tlx-roadmap .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-card { --stem: 50%; position: relative; z-index: 1; justify-self: center; width: calc(200% - 16px); margin: 0; border-radius: 12px; background: var(--ru-card); border: 1.5px solid color-mix(in srgb, var(--c) 28%, var(--ru-line)); box-shadow: 0 6px 18px rgba(0,0,0,.07); transition: border-color .25s, box-shadow .25s; }
 .ru-c .ru-tlx-wave .ru-tlx-card { border-top: 4px solid var(--c); }
+.ru-c .ru-tlx-roadmap .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-card { grid-column: 1; }
 .ru-c .ru-tlx-roadmap .is-even .ru-tlx-card, .ru-c .ru-tlx-wave .is-even .ru-tlx-card { grid-row: 1; align-self: end; margin-bottom: 10px; }
 .ru-c .ru-tlx-roadmap .is-odd .ru-tlx-card, .ru-c .ru-tlx-wave .is-odd .ru-tlx-card { grid-row: 3; align-self: start; margin-top: 10px; }
-.ru-c .ru-tlx-roadmap .ru-tlx-card::after, .ru-c .ru-tlx-wave .ru-tlx-card::after { content: ""; position: absolute; left: 50%; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--c) 45%, var(--ru-line)); }
+.ru-c .ru-tlx-roadmap .ru-tlx-item:first-child .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-item:first-child .ru-tlx-card { --stem: 33.333%; justify-self: start; width: calc(150% - 8px); }
+.ru-c .ru-tlx-roadmap .ru-tlx-item:last-child .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-item:last-child .ru-tlx-card { --stem: 66.667%; justify-self: end; width: calc(150% - 8px); }
+.ru-c .ru-tlx-roadmap .ru-tlx-item:first-child:last-child .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-item:first-child:last-child .ru-tlx-card { --stem: 50%; justify-self: stretch; width: auto; }
+.ru-c .ru-tlx-roadmap .ru-tlx-card::after, .ru-c .ru-tlx-wave .ru-tlx-card::after { content: ""; position: absolute; left: var(--stem); width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--c) 45%, var(--ru-line)); }
 .ru-c .ru-tlx-roadmap .is-even .ru-tlx-card::after { top: 100%; height: 31px; }
 .ru-c .ru-tlx-roadmap .is-odd .ru-tlx-card::after { bottom: 100%; height: 31px; }
 .ru-c .ru-tlx-wave .is-even .ru-tlx-card::after { top: 100%; height: 47px; }
@@ -1119,7 +1131,7 @@
 .ru-c .ru-tlx-words { flex: 1; min-width: 0; }
 .ru-c .ru-tlx-roadmap .ru-tlx-card:hover, .ru-c .ru-tlx-roadmap .is-selected .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-card:hover, .ru-c .ru-tlx-wave .is-selected .ru-tlx-card { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent), 0 10px 24px rgba(0,0,0,.1); }
 .ru-c .ru-tlx-roadmap .is-selected, .ru-c .ru-tlx-wave .is-selected { z-index: 2; }
-.ru-c .ru-tlx-roadmap .ru-tlx-node, .ru-c .ru-tlx-wave .ru-tlx-node { grid-row: 2; justify-self: center; position: relative; z-index: 2; width: 22px; height: 22px; border-radius: 50%; border: 4px solid var(--ru-line); background: var(--ru-card); cursor: pointer; transition: transform .3s ease; }
+.ru-c .ru-tlx-roadmap .ru-tlx-node, .ru-c .ru-tlx-wave .ru-tlx-node { grid-row: 2; grid-column: 1; justify-self: center; position: relative; z-index: 2; width: 22px; height: 22px; border-radius: 50%; border: 4px solid var(--ru-line); background: var(--ru-card); cursor: pointer; transition: transform .3s ease; }
 .ru-c .ru-tlx-roadmap .ru-tlx-node { align-self: center; }
 .ru-c .ru-tlx-wave .is-even .ru-tlx-node { align-self: start; margin-top: 37px; }
 .ru-c .ru-tlx-wave .is-odd .ru-tlx-node { align-self: start; margin-top: 101px; }
@@ -1128,11 +1140,11 @@
 .ru-c .ru-tlx-roadmap .is-even .ru-tlx-now, .ru-c .ru-tlx-wave .is-even .ru-tlx-now { bottom: auto; top: calc(100% + 8px); }
 .ru-c .ru-tlx-card:hover ~ .ru-tlx-node, .ru-c .is-selected .ru-tlx-node, .ru-c .ru-tlx-node:hover { transform: scale(1.25); }
 /* Roadmap line: one segment per point, filled in that point's colour */
-.ru-c .ru-tlx-roadmap .ru-tlx-item::before, .ru-c .ru-tlx-roadmap .ru-tlx-item::after { content: ""; grid-row: 2; grid-column: 1; align-self: center; height: 5px; }
-.ru-c .ru-tlx-roadmap .ru-tlx-item::before { background: var(--ru-line); }
-.ru-c .ru-tlx-roadmap .ru-tlx-item::after { background: linear-gradient(90deg, var(--cp), var(--c)); transform-origin: left center; transform: scaleX(var(--seg)); }
-.ru-c .ru-tlx-roadmap .ru-tlx-item:first-child::before, .ru-c .ru-tlx-roadmap .ru-tlx-item:first-child::after { border-radius: 5px 0 0 5px; }
-.ru-c .ru-tlx-roadmap .ru-tlx-item:last-child::before, .ru-c .ru-tlx-roadmap .ru-tlx-item:last-child::after { border-radius: 0 5px 5px 0; }
+.ru-c .ru-tlx-roadmap .ru-tlx-seg-bg, .ru-c .ru-tlx-roadmap .ru-tlx-seg { display: block; grid-row: 2; grid-column: 1; align-self: center; justify-self: stretch; height: 5px; margin: 0; }
+.ru-c .ru-tlx-roadmap .ru-tlx-seg-bg { background: var(--ru-line); }
+.ru-c .ru-tlx-roadmap .ru-tlx-seg { background: linear-gradient(90deg, var(--cp), var(--c)); transform-origin: left center; transform: scaleX(var(--seg)); }
+.ru-c .ru-tlx-roadmap .ru-tlx-item:first-child .ru-tlx-seg-bg, .ru-c .ru-tlx-roadmap .ru-tlx-item:first-child .ru-tlx-seg { border-radius: 5px 0 0 5px; }
+.ru-c .ru-tlx-roadmap .ru-tlx-item:last-child .ru-tlx-seg-bg, .ru-c .ru-tlx-roadmap .ru-tlx-item:last-child .ru-tlx-seg { border-radius: 0 5px 5px 0; }
 /* Wave line */
 .ru-c .ru-tlx-wave .ru-tlx-wave { position: absolute; left: 0; right: 0; top: 84px; height: 160px; pointer-events: none; }
 .ru-c .ru-tlx-wave .ru-tlx-wave svg { display: block; overflow: visible; }
@@ -1162,8 +1174,8 @@
 .ru-c .ru-tlx-vertical .ru-tlx-items { position: relative; }
 .ru-c .ru-tlx-vertical .ru-tlx-line { position: absolute; left: 50%; top: 8px; bottom: 8px; width: 4px; margin-left: -2px; border-radius: 4px; background: var(--ru-line); overflow: hidden; }
 .ru-c .ru-tlx-vertical .ru-tlx-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--ru-accent); clip-path: inset(0 0 calc(100% - var(--vfill, 100%)) 0); transition: clip-path .25s linear; }
-.ru-c .ru-tlx-vertical .ru-tlx-item { width: 50%; padding: 0 44px 26px 0; }
-.ru-c .ru-tlx-vertical .ru-tlx-item.is-odd { margin-left: 50%; padding: 0 0 26px 44px; }
+.ru-c .ru-tlx-vertical li.ru-tlx-item { width: 50%; padding: 0 44px 26px 0; }
+.ru-c .ru-tlx-vertical li.ru-tlx-item.is-odd { margin-left: 50%; padding: 0 0 26px 44px; }
 .ru-c .ru-tlx-vertical .ru-tlx-node { position: absolute; top: 4px; right: -19px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ru-card); border: 3px solid var(--c); color: var(--c); cursor: pointer; }
 .ru-c .ru-tlx-vertical .is-odd .ru-tlx-node { right: auto; left: -19px; }
 .ru-c .ru-tlx-vertical .is-done .ru-tlx-node { background: var(--c); color: var(--ci); }
@@ -1180,7 +1192,7 @@
 .ru-c .ru-tlx-vertical .ru-tlx-more-box { padding: 4px 16px 14px; }
 @media (max-width: 640px) {
   .ru-c .ru-tlx-vertical .ru-tlx-line { left: 19px; }
-  .ru-c .ru-tlx-vertical .ru-tlx-item, .ru-c .ru-tlx-vertical .ru-tlx-item.is-odd { width: auto; margin-left: 0; padding: 0 0 22px 56px; }
+  .ru-c .ru-tlx-vertical li.ru-tlx-item, .ru-c .ru-tlx-vertical li.ru-tlx-item.is-odd { width: auto; margin-left: 0; padding: 0 0 22px 56px; }
   .ru-c .ru-tlx-vertical .ru-tlx-node, .ru-c .ru-tlx-vertical .is-odd .ru-tlx-node { left: 0; right: auto; }
   .ru-c .ru-tlx-vdate { display: none; }
   .ru-c .ru-tlx-more-date { display: block; }
@@ -1188,8 +1200,8 @@
 
 /* Animating on (horizontal layouts build left to right; vertical points arrive as learners scroll) */
 .ru-c .ru-tlx-anim .ru-tlx-item { --d: calc(.15s + (var(--i) + .5) * var(--tl-step)); }
-.ru-c .ru-tlx-roadmap.ru-tlx-anim .ru-tlx-item::after { transition: transform var(--tl-step) linear calc(.15s + var(--i) * var(--tl-step)); }
-.ru-c .ru-tlx-roadmap.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-item::after { transform: scaleX(0); }
+.ru-c .ru-tlx-roadmap.ru-tlx-anim .ru-tlx-seg { transition: transform var(--tl-step) linear calc(.15s + var(--i) * var(--tl-step)); }
+.ru-c .ru-tlx-roadmap.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-seg { transform: scaleX(0); }
 .ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-wave-fg { stroke-dashoffset: 1; }
 .ru-c .ru-tlx-anim .ru-tlx-wave-fg { transition: stroke-dashoffset calc(var(--n) * var(--tl-step)) linear .15s; }
 .ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-wave-bg { opacity: 0; }
