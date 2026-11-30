@@ -190,6 +190,13 @@ details.acc .item { background: var(--bg); }
 /* RiseUp blocks inside Rise's Block library (a layer over the library's right-hand area) */
 .lib { position: fixed; z-index: 2147483644; display: flex; flex-direction: column; background: #ffffff; color: #2b2b2b; border-left: 1px solid #e4e4e4; box-shadow: -8px 0 24px rgba(0,0,0,.06); font: 14px/1.45 "DS Inter", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 .lib[hidden] { display: none; }
+.lib:not([hidden]) { animation: ru-lib-in .24s cubic-bezier(.2,.8,.2,1); }
+.lib.lib-out { border-left: 0; box-shadow: 12px 0 32px rgba(0,0,0,.16); }
+@keyframes ru-lib-in { from { transform: translateX(-24px); opacity: 0; clip-path: inset(0 100% 0 0); } to { transform: none; opacity: 1; clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .lib:not([hidden]) { animation: none; } }
+.howto-add { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border-left: 3px solid var(--orange); }
+.howto-add strong { display: block; color: var(--fg); margin-bottom: 2px; }
+.howto-add p { margin: 0; color: var(--text); }
 .lib-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px 12px; }
 .lib-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 700; color: #2b2b2b; }
 .lib-head .lib-mark { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }

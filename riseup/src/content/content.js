@@ -603,6 +603,14 @@
     catch (e) { panel.status('Copying was blocked. Select the code and copy it with Ctrl+C.', 'error'); }
   }
 
+  /** Scroll the lesson to a block's place, if it's on this page. */
+  function showInLesson(c) {
+    const marker = findMarkers().find((m) => m.id === c.id);
+    const node = marker && marker.range.startContainer.parentElement;
+    if (node) { node.scrollIntoView({ block: 'center', behavior: 'smooth' }); panel.status(''); }
+    else panel.status('That block isn\u2019t in this lesson. It may be in another lesson.', '');
+  }
+
   function blocksTab() {
     const comp = editingId && component(editingId);
     return comp ? blockEditor(comp) : blockHome();
@@ -611,17 +619,6 @@
   function blockHome() {
     const cfg = state.config;
     const T = 'blocks';
-    const add = (type) => {
-      const def = RU.TYPES[type];
-      const c = { id: RU.newComponentId(), type, name: def.label, data: def.defaults() };
-      cfg.components.push(c);
-      editingId = c.id;
-      saveConfig({ now: true });
-      panel.render();
-    };
-    const tile = ([type, def]) => h('button', { class: 'tile', type: 'button', onclick: () => add(type), title: def.description },
-      h('span', { class: 'glyph' }, svg(type)), h('strong', null, def.label), h('small', null, def.description.split('.')[0] + '.'));
-    const entries = Object.entries(RU.TYPES);
     const theme = cfg.componentTheme;
     return [
       backupDue() ? h('p', { class: 'lead', style: 'margin-bottom:6px' }, 'Your RiseUp work is saved in this browser only, and removing the extension deletes it. ', h('button', { class: 'link', type: 'button', onclick: backupAll }, 'Back up now')) : null,
@@ -630,14 +627,11 @@
         h('ul', { class: 'list' }, cfg.components.map((c) => h('li', { class: 'item' },
           h('button', { class: 'grow', type: 'button', onclick: () => { editingId = c.id; panel.render(); } },
             c.name || RU.TYPES[c.type].label, h('span', { class: 'sub' }, RU.TYPES[c.type] ? RU.TYPES[c.type].label + ' · ' + c.id : c.type)),
-          h('button', { class: 'icon-btn', type: 'button', title: 'Copy code', 'aria-label': 'Copy code for ' + c.name, onclick: () => copyText(RU.markerFor(c), 'Code copied. Paste it into a Rise text block.') }, svg('copy'))))),
-      ] : h('p', { class: 'lead' }, 'Add designed and interactive blocks to your lessons. The quickest way is RiseUp blocks in Rise\u2019s Block library; or pick one here and use Insert into lesson.'),
-      h('p', { class: 'group-label' }, 'Design templates'),
-      h('div', { class: 'gallery' }, entries.filter(([, d]) => d.kind === 'template').map(tile)),
-      h('p', { class: 'group-label' }, 'Interactive'),
-      h('div', { class: 'gallery' }, entries.filter(([, d]) => d.kind === 'interactive').map(tile)),
-      h('p', { class: 'group-label' }, 'Questions'),
-      h('div', { class: 'gallery' }, entries.filter(([, d]) => d.kind === 'question').map(tile)),
+          h('button', { class: 'icon-btn', type: 'button', title: 'Show in the lesson', 'aria-label': 'Show ' + (c.name || RU.TYPES[c.type].label) + ' in the lesson', onclick: () => showInLesson(c) }, svg('find'))))),
+      ] : null,
+      h('div', { class: 'howto-add' },
+        h('strong', null, 'Adding a block'),
+        h('p', null, 'In Rise, open the Block library (the + between blocks) and choose ', h('b', null, 'RiseUp blocks'), '. Pick a block and it\u2019s added to the lesson. Click a block in the lesson to change it here.')),
       h('div', { style: 'margin-top:14px' }, acc(T, 'look', 'Block look', [
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: theme.matchCourse !== false, onchange: (e) => { theme.matchCourse = e.target.checked; saveConfig(); panel.render(); } }), 'Match the course\u2019s colour, fonts and buttons'),
         h('p', { class: 'empty' }, theme.matchCourse !== false
@@ -686,29 +680,16 @@
     };
     const changed = () => { saveConfig({ silent: true }); drawPreview(); applyMarksSoon(); };
     drawPreview();
-    const marker = RU.markerFor(comp);
     return [
       h('button', { class: 'link back', type: 'button', onclick: () => { editingId = null; panel.render(); } }, '← All blocks'),
-      h('div', { class: 'code-box' },
-        h('code', null, marker),
-        h('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
-          const b = e.currentTarget;
-          b.disabled = true;
-          panel.status('Adding the block to the lesson\u2026');
-          const where = await insertIntoLesson(marker);
-          b.disabled = false;
-          if (where) panel.status(where === 'here' ? 'Added where you opened the Block library.' : 'Added at the end of the lesson. Move it with Rise\u2019s Manage Blocks if needed.', 'ok');
-          else { await copyText(marker, ''); panel.status('Couldn\u2019t add it automatically, so the code is copied. Add a Text block in Rise and paste it in.', 'error'); }
-        } }, 'Insert into lesson'),
-        h('button', { class: 'btn', type: 'button', title: 'Copy code', 'aria-label': 'Copy code', onclick: () => copyText(marker, 'Code copied. In Rise, add a Text block and paste it in.') }, svg('copy'))),
-      h('p', { class: 'howto' }, 'In Rise\u2019s editor, Preview and the published course this shows as the ' + def.label.toLowerCase() + '. Edits here update it straight away.'),
+      h('p', { class: 'howto' }, 'Changes show on the ' + def.label.toLowerCase() + ' in the lesson straight away, and in Preview and the published course.'),
       previewBox,
       field('Block name', h('input', { type: 'text', value: comp.name || '', placeholder: def.label, oninput: (e) => { comp.name = e.target.value; saveConfig({ silent: true }); } })),
       formFields(def.fields, comp.data, changed),
       backgroundSection(comp, changed),
       h('div', { class: 'row', style: 'margin-top:14px' },
         h('button', { class: 'btn danger', type: 'button', onclick: () => {
-          if (!confirm('Delete “' + (comp.name || def.label) + '”? Its code will stop working in this course.')) return;
+          if (!confirm('Delete “' + (comp.name || def.label) + '” from RiseUp? Then delete its block in Rise too (the block\u2019s menu \u2192 Delete).')) return;
           state.config.components = state.config.components.filter((c) => c !== comp);
           editingId = null; saveConfig({ now: true }); panel.render();
         } }, svg('trash'), 'Delete block')),
@@ -1191,10 +1172,13 @@
       if (!s.width || !s.height) return null;
       const listBox = side.querySelector('.block-wizard__list-container') || side.querySelector('.block-wizard__list');
       const l = listBox ? listBox.getBoundingClientRect() : null;
-      let left = l && l.width ? l.right : s.left + Math.min(260, s.width / 2);
-      let width = s.right - left;
-      if (width < 300) { left = Math.min(s.right, window.innerWidth - 340); width = Math.min(560, window.innerWidth - left); }
-      return { left, top: s.top, width: Math.min(width, 720), height: s.height };
+      // Inside the library when it has room beside its list (like Rise's own options);
+      // otherwise sliding out from the library's edge.
+      const listRight = l && l.width ? l.right : s.left + Math.min(260, s.width / 2);
+      if (s.right - listRight >= 320) return { left: listRight, top: s.top, width: Math.min(s.right - listRight, 720), height: s.height, inside: true };
+      const width = Math.min(460, Math.max(320, window.innerWidth * 0.34));
+      const left = s.right + width <= window.innerWidth ? s.right : Math.max(0, s.left - width);
+      return { left, top: s.top, width, height: s.height, inside: false };
     }
 
     function placeLib() {
@@ -1203,6 +1187,7 @@
       const r = libRect();
       if (!r || (libEntry && !libEntry.isConnected)) { closeLibraryPane(); return; }
       Object.assign(libLayer.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      libLayer.classList.toggle('lib-out', !r.inside);
       paneFrame = requestAnimationFrame(placeLib);
     }
 
@@ -1251,7 +1236,7 @@
         h('div', { class: 'lib-head' }, h('span', { class: 'lib-mark' }, svg('up')), h('h2', null, 'RiseUp blocks'),
           h('button', { class: 'lib-close', type: 'button', 'aria-label': 'Close RiseUp blocks', onclick: closeLibraryPane }, '×')),
         search,
-        h('p', { class: 'lib-note' }, 'Click a block to add it here. You can change its content straight after.'),
+        h('p', { class: 'lib-note' }, 'Click a block to add it to the lesson. You can change its content straight after.'),
         body);
     }
 
@@ -1266,7 +1251,12 @@
       panel.status('Adding the ' + def.label.toLowerCase() + ' to the lesson…');
       const where = await insertIntoLesson(marker);
       if (where) panel.status((where === 'here' ? 'Added where you opened the Block library.' : 'Added at the end of the lesson. Move it with Rise’s Manage Blocks if needed.') + ' Change its content below.', 'ok');
-      else { await copyText(marker, ''); panel.status('Couldn’t add it automatically, so the code is copied. Add a Text block in Rise and paste it in.', 'error'); }
+      else {
+        state.config.components = state.config.components.filter((x) => x !== c);
+        saveConfig({ now: true });
+        panel.openGallery();
+        panel.status('Rise didn\u2019t let RiseUp add the block this time. Try again from the Block library; if it keeps happening, please send a screenshot of the library.', 'error');
+      }
     }
 
     function onLibClick(e) {
@@ -1285,6 +1275,7 @@
       panel.refreshPreviewCss();
       if (open) { open = false; panel.render(); }
       libOpen = true;
+      libQuery = '';
       libLayer.hidden = false;
       renderLib();
       document.addEventListener('click', onLibClick, true);
