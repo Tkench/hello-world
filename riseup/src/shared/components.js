@@ -126,53 +126,95 @@
     },
   };
 
+  /**
+   * Split a typed value like "98%", "12.4K", "4.9/5", "£2.5m" or "1,280" into
+   * the text before the number, the number itself and the text after, so the
+   * number can count up while the rest stays put.
+   */
+  function splitStat(raw) {
+    const m = /^(\D*?)(-?\d[\d,]*(?:\.\d+)?|-?\.\d+)(.*)$/.exec(String(raw || '').trim());
+    if (!m) return null;
+    const digits = m[2].replace(/,/g, '');
+    const num = Number(digits);
+    if (!Number.isFinite(num)) return null;
+    return { before: m[1], num, after: m[3], decimals: (digits.split('.')[1] || '').length, grouped: m[2].includes(',') };
+  }
+
   TYPES.stats = {
     label: 'Statistics', kind: 'template',
     description: 'Key numbers that count up as the learner scrolls to them.',
     fields: [
+      { key: 'layout', label: 'Layout', type: 'select', options: [['strip', 'Strip: numbers in a row with dividers'], ['spotlight', 'Spotlight: big centred numbers']] },
+      { key: 'kicker', label: 'Small heading (optional)', type: 'text', placeholder: 'AT A GLANCE' },
       { key: 'title', label: 'Heading (optional)', type: 'text' },
-      { key: 'items', label: 'Stats', type: 'list', itemLabel: 'Stat', min: 1, max: 6, fields: [
-        { key: 'prefix', label: 'Before number', type: 'text', placeholder: '£' },
-        { key: 'value', label: 'Number', type: 'text', placeholder: '98.5' },
-        { key: 'suffix', label: 'After number', type: 'text', placeholder: '%' },
+      { key: 'items', label: 'Numbers', type: 'list', itemLabel: 'Number', min: 1, max: 6, fields: [
+        { key: 'value', label: 'Number (for example 98%, 12.4K, 4.9/5, £2.5m)', type: 'text', placeholder: '98%' },
         { key: 'label', label: 'Label', type: 'text' },
       ] },
+      { key: 'note', label: 'Note under the numbers (optional)', type: 'text', placeholder: 'Figures as of 2026' },
+      { key: 'source', label: 'Source (optional)', type: 'text', placeholder: 'Source: annual safety report' },
     ],
-    defaults: () => ({ title: '', items: [
-      { prefix: '', value: '87', suffix: '%', label: 'of incidents are preventable' },
-      { prefix: '', value: '3', suffix: '', label: 'steps to report a hazard' },
-      { prefix: '', value: '24', suffix: '/7', label: 'safety helpline' },
+    defaults: () => ({ layout: 'strip', kicker: 'At a glance', title: 'Safety in numbers', note: 'Figures as of 2026', source: '', items: [
+      { value: '1,280', label: 'Colleagues trained' },
+      { value: '87%', label: 'Incidents preventable' },
+      { value: '3', label: 'Steps to report a hazard' },
+      { value: '24/7', label: 'Safety helpline' },
     ] }),
     render(doc, d, ctx) {
       const win = doc.defaultView;
-      const wrap = el(doc, 'section', { class: 'ru-stats-wrap' }, [d.title ? el(doc, 'h3', { class: 'ru-title', text: d.title }) : null]);
-      const row = el(doc, 'div', { class: 'ru-stats' });
-      for (const it of d.items || []) {
-        const raw = String(it.value || '').trim();
-        const num = Number(raw.replace(/,/g, ''));
-        const decimals = (raw.split('.')[1] || '').length;
-        const fmt = (n) => n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-        const valueEl = el(doc, 'span', { class: 'ru-stat-num', text: Number.isFinite(num) && raw ? fmt(num) : raw });
-        const stat = el(doc, 'div', { class: 'ru-stat' }, [
-          el(doc, 'div', { class: 'ru-stat-value' }, [it.prefix || '', valueEl, it.suffix || '']),
-          el(doc, 'div', { class: 'ru-stat-label', text: it.label || '' }),
+      const layout = d.layout === 'spotlight' ? 'spotlight' : 'strip';
+      const still = reducedMotion(win) || (ctx && ctx.static);
+      const items = (d.items || []).filter((it) => it && (it.value || it.label || it.prefix || it.suffix));
+      const counters = [];
+      const stats = items.map((it, i) => {
+        // Older blocks kept the text around the number in separate fields.
+        const typed = (it.prefix || '') + String(it.value || '') + (it.suffix || '');
+        const parts = splitStat(typed);
+        const fmt = (n) => (parts.grouped || parts.num >= 10000
+          ? n.toLocaleString(undefined, { minimumFractionDigits: parts.decimals, maximumFractionDigits: parts.decimals })
+          : n.toFixed(parts.decimals));
+        const numEl = el(doc, 'span', { class: 'ru-stat-num', text: parts ? fmt(parts.num) : typed });
+        const value = el(doc, 'div', { class: 'ru-stat-value', 'aria-label': typed + (it.label ? ' ' + it.label : '') },
+          parts ? [parts.before ? el(doc, 'span', { class: 'ru-stat-affix', text: parts.before }) : null, numEl, parts.after ? el(doc, 'span', { class: 'ru-stat-affix', text: parts.after }) : null] : [numEl]);
+        if (parts && !still) counters.push({ numEl, fmt, num: parts.num, i });
+        return el(doc, 'div', { class: 'ru-stat', style: '--i:' + i }, [
+          value,
+          it.label ? el(doc, 'div', { class: 'ru-stat-label', 'aria-hidden': 'true', text: it.label }) : null,
         ]);
-        if (Number.isFinite(num) && raw && !reducedMotion(win) && !(ctx && ctx.static)) {
-          valueEl.textContent = fmt(0);
-          onVisible(win, stat, () => {
-            const start = win.performance.now();
-            const dur = 1400;
-            const tick = (t) => {
-              const p = Math.min(1, (t - start) / dur);
-              valueEl.textContent = fmt(num * (1 - Math.pow(1 - p, 3)));
-              if (p < 1) win.requestAnimationFrame(tick);
-            };
-            win.requestAnimationFrame(tick);
-          });
-        }
-        row.appendChild(stat);
+      });
+      const head = d.kicker || d.title ? el(doc, 'header', { class: 'ru-sx-head' }, [
+        d.kicker ? el(doc, 'p', { class: 'ru-sx-kicker', text: d.kicker }) : null,
+        d.title ? el(doc, 'h3', { class: 'ru-title ru-sx-title', text: d.title }) : null,
+      ]) : null;
+      const foot = d.note || d.source ? el(doc, 'footer', { class: 'ru-sx-foot' }, [
+        d.note ? el(doc, 'span', { text: d.note }) : null,
+        d.source ? el(doc, 'span', { text: d.source }) : null,
+      ]) : null;
+      const wrap = el(doc, 'section', { class: 'ru-stats-wrap ru-sx ru-sx-' + layout + ' ru-sx-n' + Math.min(stats.length, 6) + (still ? '' : ' ru-sx-anim') }, [
+        layout === 'strip' ? el(doc, 'span', { class: 'ru-sx-dots', 'aria-hidden': 'true' }) : null,
+        head,
+        el(doc, 'div', { class: 'ru-stats' }, stats),
+        foot,
+      ]);
+      if (!still) {
+        counters.forEach((c) => { c.numEl.textContent = c.fmt(0); });
+        onVisible(win, wrap, () => {
+          wrap.classList.add('ru-sx-in');
+          const step = layout === 'spotlight' ? 450 : 160;
+          for (const c of counters) {
+            win.setTimeout(() => {
+              const start = win.performance.now();
+              const dur = 1300;
+              const tick = (t) => {
+                const p = Math.min(1, (t - start) / dur);
+                c.numEl.textContent = c.fmt(c.num * (1 - Math.pow(1 - p, 3)));
+                if (p < 1) win.requestAnimationFrame(tick);
+              };
+              win.requestAnimationFrame(tick);
+            }, 150 + c.i * step);
+          }
+        });
       }
-      wrap.appendChild(row);
       return wrap;
     },
   };
@@ -1063,7 +1105,8 @@
 .ru-c.ru-bg-ov-accent .ru-btn:not(.ru-btn-ghost) { background: #fff; border-color: #fff; color: #1d2330; }
 .ru-c.ru-on-dark .ru-opts-list .ru-opt-badge, .ru-c.ru-bg-ov-accent .ru-opts-list .ru-opt-badge { color: #fff; background: rgba(255,255,255,.16); }
 .ru-c.ru-on-dark .ru-opt, .ru-c.ru-bg-ov-accent .ru-opt { color: inherit; }
-.ru-c.ru-has-bg.ru-on-dark .ru-st-affix, .ru-c.ru-bg-ov-accent .ru-st-affix, .ru-c.ru-has-bg.ru-on-dark .ru-stat-value, .ru-c.ru-bg-ov-accent .ru-stat-value { color: color-mix(in srgb, var(--ru-accent) 35%, #ffffff); }
+.ru-c.ru-has-bg.ru-on-dark .ru-st-affix, .ru-c.ru-bg-ov-accent .ru-st-affix, .ru-c.ru-has-bg.ru-on-dark .ru-stat-value, .ru-c.ru-bg-ov-accent .ru-stat-value { color: #ffffff; }
+.ru-c.ru-has-bg.ru-on-dark .ru-sx-spotlight .ru-stat-value, .ru-c.ru-bg-ov-accent .ru-sx-spotlight .ru-stat-value { color: color-mix(in srgb, var(--ru-accent) 35%, #ffffff); }
 @media (hover: none) { .ru-c.ru-bg-fixed { background-attachment: scroll; } }
 
 /* Hero */
@@ -1079,10 +1122,60 @@
 .ru-c .ru-hero .ru-btn { margin-top: 24px; }
 
 /* Stats */
-.ru-c .ru-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
-.ru-c .ru-stat { padding: 22px 18px; border-radius: var(--ru-radius); background: var(--ru-soft); border-top: 4px solid var(--ru-accent); }
-.ru-c .ru-stat-value { font-size: 2.4em; font-weight: 800; line-height: 1.05; color: var(--ru-accent-text, var(--ru-accent)); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.ru-c .ru-stat-label { margin-top: 8px; color: var(--ru-muted); font-weight: 600; }
+/* Statistics: shared */
+.ru-c .ru-sx { position: relative; }
+.ru-c .ru-sx-head { position: relative; margin: 0 0 1.6em; }
+.ru-c .ru-sx-kicker { margin: 0 0 .5em; font-size: .78em; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ru-accent-text, var(--ru-accent)); }
+.ru-c .ru-sx-title { margin: 0; font-size: 1.65em; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; color: var(--ru-ink); }
+.ru-c .ru-stats { display: grid; gap: 0; }
+.ru-c .ru-sx-n1 .ru-stats { grid-template-columns: 1fr; }
+.ru-c .ru-sx-n2 .ru-stats, .ru-c .ru-sx-n4 .ru-stats { grid-template-columns: repeat(2, 1fr); }
+.ru-c .ru-sx-n3 .ru-stats, .ru-c .ru-sx-n5 .ru-stats, .ru-c .ru-sx-n6 .ru-stats { grid-template-columns: repeat(3, 1fr); }
+@container (min-width: 640px) { .ru-c .ru-sx-n4 .ru-stats { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 900px) { .ru-c .ru-sx-n4 .ru-stats { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 560px) { .ru-c .ru-stats { grid-template-columns: 1fr 1fr !important; } }
+.ru-c .ru-stat { position: relative; min-width: 0; }
+.ru-c .ru-stat-value { font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; white-space: nowrap; color: var(--ru-ink); }
+.ru-c .ru-stat-affix { font-size: .62em; font-weight: 600; letter-spacing: 0; margin: 0 .04em; }
+.ru-c .ru-stat-label { color: var(--ru-muted); }
+.ru-c .ru-sx-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4em 1.5em; margin-top: 1.8em; padding-top: .9em; border-top: 1px solid var(--ru-line); font-size: .8em; color: var(--ru-muted); }
+
+/* Statistics: strip (numbers in a row, drawn dividers, dotted pattern) */
+.ru-c .ru-sx-strip .ru-sx-dots { position: absolute; top: 0; right: 0; width: 132px; height: 72px; opacity: .55; background-image: radial-gradient(circle, var(--ru-accent) 1.6px, transparent 2px); background-size: 16px 16px; -webkit-mask-image: linear-gradient(225deg, #000 30%, transparent 85%); mask-image: linear-gradient(225deg, #000 30%, transparent 85%); pointer-events: none; }
+.ru-c .ru-sx-strip .ru-sx-head { padding-right: 140px; }
+.ru-c .ru-sx-strip .ru-stat { padding: .2em 1.4em 0; }
+.ru-c .ru-sx-strip .ru-stat:first-child { padding-left: 0; }
+.ru-c .ru-sx-strip .ru-stat + .ru-stat::before { content: ""; position: absolute; left: 0; top: .2em; bottom: .2em; width: 1px; background: var(--ru-line); transform-origin: top; }
+.ru-c .ru-sx-strip .ru-stat-value { font-size: 3.1em; }
+.ru-c .ru-sx-strip .ru-stat-label { margin-top: .55em; font-size: .95em; font-weight: 500; }
+@media (max-width: 560px) { .ru-c .ru-sx-strip .ru-stat { padding: .2em 1em 1.2em; } .ru-c .ru-sx-strip .ru-stat:nth-child(odd) { padding-left: 0; } .ru-c .ru-sx-strip .ru-stat:nth-child(odd)::before { display: none; } .ru-c .ru-sx-strip .ru-stat-value { font-size: 2.4em; } .ru-c .ru-sx-strip .ru-sx-head { padding-right: 0; } }
+
+/* Statistics: spotlight (big centred numbers on a soft panel, accent bars) */
+.ru-c .ru-sx-spotlight { padding: 2.4em 1.6em 2em; border-radius: var(--ru-radius); text-align: center; background: radial-gradient(120% 90% at 50% 0%, var(--ru-card), var(--ru-soft) 70%), var(--ru-soft); box-shadow: inset 0 0 80px rgba(0,0,0,.04); }
+.ru-c.ru-has-bg .ru-sx-spotlight { background: none; box-shadow: none; }
+.ru-c .ru-sx-spotlight .ru-sx-head { text-align: center; }
+.ru-c .ru-sx-spotlight .ru-stat { padding: .4em 1em; }
+.ru-c .ru-sx-spotlight .ru-stat + .ru-stat::before { content: ""; position: absolute; left: 0; top: 18%; height: 64%; width: 3px; border-radius: 3px; background: var(--ru-accent); transform-origin: center; }
+.ru-c .ru-sx-spotlight .ru-stat-value { font-size: 3.6em; color: var(--ru-accent-text, var(--ru-accent)); text-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.ru-c .ru-sx-spotlight .ru-stat-label { margin-top: .7em; font-size: .78em; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.ru-c .ru-sx-spotlight .ru-sx-foot { justify-content: center; border-top: 0; margin-top: 1.4em; padding-top: 0; }
+@media (max-width: 560px) { .ru-c .ru-sx-spotlight .ru-stat:nth-child(odd)::before { display: none; } .ru-c .ru-sx-spotlight .ru-stat-value { font-size: 2.6em; } .ru-c .ru-sx-spotlight .ru-stat { padding: .4em .6em 1em; } }
+
+/* Statistics: animation when learners scroll to it */
+.ru-c .ru-sx-anim .ru-sx-kicker, .ru-c .ru-sx-anim .ru-sx-title, .ru-c .ru-sx-anim .ru-sx-foot { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
+.ru-c .ru-sx-anim .ru-sx-title { transition-delay: .08s; }
+.ru-c .ru-sx-anim .ru-sx-foot { transition-delay: .9s; }
+.ru-c .ru-sx-anim .ru-sx-dots { opacity: 0; transition: opacity 1.2s ease .2s; }
+.ru-c .ru-sx-anim.ru-sx-in .ru-sx-kicker, .ru-c .ru-sx-anim.ru-sx-in .ru-sx-title, .ru-c .ru-sx-anim.ru-sx-in .ru-sx-foot { opacity: 1; transform: none; }
+.ru-c .ru-sx-anim.ru-sx-in .ru-sx-dots { opacity: .55; }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-value { opacity: 0; transform: translateY(.45em); transition: opacity .5s ease, transform .7s cubic-bezier(.34,1.56,.64,1); transition-delay: calc(.15s + var(--i) * .16s); }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(.6em); transition: opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.35s + var(--i) * .16s); }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform .7s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.1s + var(--i) * .16s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-value { opacity: 0; transform: scale(.4); transition: opacity .25s ease, transform .55s cubic-bezier(.34,1.7,.64,1); transition-delay: calc(.15s + var(--i) * .45s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(22px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.95s + var(--i) * .45s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.2s + var(--i) * .15s); }
+.ru-c .ru-sx-anim.ru-sx-in .ru-stat-value, .ru-c .ru-sx-anim.ru-sx-in .ru-stat-label { opacity: 1; transform: none; }
+.ru-c .ru-sx-anim.ru-sx-in .ru-stat + .ru-stat::before { transform: none; }
 
 /* Timeline */
 .ru-c .ru-timeline { list-style: none; position: relative; padding-left: 34px; }

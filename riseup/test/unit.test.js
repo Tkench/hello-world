@@ -1162,3 +1162,24 @@ test('no stray "null" text in any course menu style', () => {
     assert.doesNotMatch(node.textContent, /null|undefined/, style);
   }
 });
+
+test('statistics: typed values keep their text and count up from the number; both layouts render', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+  const doc = dom.window.document;
+  const items = [{ value: '12.4K', label: 'Active users' }, { value: '98%', label: 'Satisfaction' }, { value: '4.9/5', label: 'Rating' }, { value: '£2,500', label: 'Saved' }, { value: 'Lots', label: 'Words' }];
+  for (const layout of ['strip', 'spotlight']) {
+    const node = comps.renderComponent(doc, { id: 's1', type: 'stats', data: { layout, items } }, { static: true });
+    assert.ok(node.querySelector('.ru-sx-' + layout));
+    assert.deepEqual(Array.from(node.querySelectorAll('.ru-stat-value')).map((e) => e.textContent), ['12.4K', '98%', '4.9/5', '£2,500', 'Lots']);
+    assert.equal(node.querySelector('.ru-sx-anim'), null, 'no animation in the editor view');
+  }
+  // Older blocks with separate before/after fields still show the same text.
+  const old = comps.renderComponent(doc, { id: 's2', type: 'stats', data: { items: [{ prefix: '£', value: '9.5', suffix: 'm', label: 'x' }] } }, { static: true });
+  assert.equal(old.querySelector('.ru-stat-value').textContent, '£9.5m');
+  // Animated: numbers start at zero, text around them stays.
+  const live = comps.renderComponent(doc, { id: 's3', type: 'stats', data: { items: [{ value: '4.9/5', label: 'r' }] } }, {});
+  assert.equal(live.querySelector('.ru-stat-value').textContent, '0.0/5');
+  assert.ok(live.querySelector('.ru-sx-anim'));
+});
