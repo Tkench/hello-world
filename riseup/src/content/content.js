@@ -1002,7 +1002,7 @@
     btn.type = 'button';
     btn.className = 'block-wizard__link';
     btn.append(icon, document.createTextNode('RiseUp blocks'));
-    btn.addEventListener('click', () => { insertTarget = 'library'; if (panel.openGallery) panel.openGallery(); });
+    btn.addEventListener('click', () => { insertTarget = 'library'; if (panel.openLibraryPane) panel.openLibraryPane(btn); else if (panel.openGallery) panel.openGallery(); });
     const li = document.createElement('li');
     li.className = 'block-wizard__item ' + LIB_ITEM_CLASS;
     li.setAttribute('role', 'listitem');
@@ -1113,7 +1113,8 @@
     const previewStyle = document.createElement('style'); // block and text-style CSS for previews in the panel
     const wrap = h('div', { class: 'ru' });
     const chipLayer = h('div', { class: 'ru' });
-    shadow.append(style, previewStyle, chipLayer, wrap);
+    const libLayer = h('div', { class: 'lib', hidden: true, role: 'dialog', 'aria-label': 'RiseUp blocks' });
+    shadow.append(style, previewStyle, chipLayer, libLayer, wrap);
     document.documentElement.appendChild(host);
     panel.host = host;
 
@@ -1153,6 +1154,143 @@
       open = true; tab = 'blocks'; editingId = component(id) ? id : null;
       panel.render();
     };
+
+    // ---------- RiseUp blocks inside Rise's Block library
+    /*
+     * Clicking "RiseUp blocks" in the library shows RiseUp's blocks in the
+     * library's right-hand area, like Rise's own categories. It is a layer of
+     * RiseUp's drawn over that area; Rise's library is left as it is.
+     */
+    let libOpen = false;
+    let libEntry = null;
+    let paneFrame = 0;
+    let libQuery = '';
+    let thumbObserver = null;
+    const GROUPS = [['template', 'Design templates'], ['interactive', 'Interactive'], ['question', 'Questions']];
+
+    function libRect() {
+      const side = document.querySelector(RISE_UI.library);
+      if (!side) return null;
+      const s = side.getBoundingClientRect();
+      if (!s.width || !s.height) return null;
+      const listBox = side.querySelector('.block-wizard__list-container') || side.querySelector('.block-wizard__list');
+      const l = listBox ? listBox.getBoundingClientRect() : null;
+      let left = l && l.width ? l.right : s.left + Math.min(260, s.width / 2);
+      let width = s.right - left;
+      if (width < 300) { left = Math.min(s.right, window.innerWidth - 340); width = Math.min(560, window.innerWidth - left); }
+      return { left, top: s.top, width: Math.min(width, 720), height: s.height };
+    }
+
+    function placeLib() {
+      paneFrame = 0;
+      if (!libOpen) return;
+      const r = libRect();
+      if (!r || (libEntry && !libEntry.isConnected)) { closeLibraryPane(); return; }
+      Object.assign(libLayer.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      paneFrame = requestAnimationFrame(placeLib);
+    }
+
+    function thumbFor(type, box) {
+      const stage = h('div', { class: 'lib-stage', inert: '', 'aria-hidden': 'true' });
+      try {
+        const node = RU.renderComponent(document, { id: 'thumb' + type.replace(/[^a-z]/g, ''), type, data: RU.TYPES[type].defaults() },
+          { courseKey: 'riseup-thumb', static: true, bg: state.config.componentTheme.bg });
+        if (node) stage.appendChild(node);
+      } catch (e) { /* a block that can't draw here just shows its name */ }
+      box.appendChild(stage);
+      const fit = () => { const w = box.clientWidth; if (w) stage.style.transform = 'scale(' + (w / 760).toFixed(3) + ')'; };
+      fit();
+      requestAnimationFrame(fit);
+    }
+
+    function renderLib() {
+      const q = libQuery.trim().toLowerCase();
+      const entries = Object.entries(RU.TYPES).filter(([, d]) => !q || (d.label + ' ' + d.description).toLowerCase().includes(q));
+      if (thumbObserver) thumbObserver.disconnect();
+      const body = h('div', { class: 'lib-body' });
+      thumbObserver = new IntersectionObserver((list) => {
+        for (const e of list) {
+          if (!e.isIntersecting || e.target.firstChild) continue;
+          thumbFor(e.target.dataset.type, e.target);
+          thumbObserver.unobserve(e.target);
+        }
+      }, { root: body, rootMargin: '300px 0px' });
+      const card = ([type, def]) => {
+        const thumb = h('div', { class: 'lib-thumb', 'data-type': type });
+        thumbObserver.observe(thumb);
+        return h('div', { class: 'lib-card', 'data-riseup-type': type }, thumb,
+          h('button', { class: 'lib-pick', type: 'button', onclick: () => pickFromLibrary(type) },
+            h('strong', null, def.label), h('span', null, def.description)));
+      };
+      const groups = GROUPS.map(([kind, label]) => {
+        const items = entries.filter(([, d]) => (d.kind || 'interactive') === kind);
+        return items.length ? [h('p', { class: 'lib-group' }, label), items.map(card)] : null;
+      });
+      const others = entries.filter(([, d]) => !GROUPS.some(([k]) => k === (d.kind || 'interactive')));
+      body.append(...[groups, others.length ? [h('p', { class: 'lib-group' }, 'More'), others.map(card)] : null,
+        entries.length ? null : h('p', { class: 'lib-empty' }, 'No RiseUp blocks match “' + libQuery + '”.')].flat(Infinity).filter(Boolean));
+      const search = h('input', { class: 'lib-search', type: 'search', placeholder: 'Search RiseUp blocks', 'aria-label': 'Search RiseUp blocks', value: libQuery,
+        oninput: (e) => { libQuery = e.target.value; const pos = e.target.selectionStart; renderLib(); const s2 = libLayer.querySelector('.lib-search'); s2.focus(); s2.setSelectionRange(pos, pos); } });
+      libLayer.replaceChildren(
+        h('div', { class: 'lib-head' }, h('span', { class: 'lib-mark' }, svg('up')), h('h2', null, 'RiseUp blocks'),
+          h('button', { class: 'lib-close', type: 'button', 'aria-label': 'Close RiseUp blocks', onclick: closeLibraryPane }, '×')),
+        search,
+        h('p', { class: 'lib-note' }, 'Click a block to add it here. You can change its content straight after.'),
+        body);
+    }
+
+    async function pickFromLibrary(type) {
+      const def = RU.TYPES[type];
+      const c = { id: RU.newComponentId(), type, name: def.label, data: def.defaults() };
+      state.config.components.push(c);
+      saveConfig({ now: true });
+      closeLibraryPane({ keepTarget: true });
+      const marker = RU.markerFor(c);
+      panel.openBlock(c.id);
+      panel.status('Adding the ' + def.label.toLowerCase() + ' to the lesson…');
+      const where = await insertIntoLesson(marker);
+      if (where) panel.status((where === 'here' ? 'Added where you opened the Block library.' : 'Added at the end of the lesson. Move it with Rise’s Manage Blocks if needed.') + ' Change its content below.', 'ok');
+      else { await copyText(marker, ''); panel.status('Couldn’t add it automatically, so the code is copied. Add a Text block in Rise and paste it in.', 'error'); }
+    }
+
+    function onLibClick(e) {
+      if (!libOpen) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if (path.includes(libLayer) || (libEntry && path.includes(libEntry))) return;
+      const t = e.target && e.target.closest ? e.target.closest('.block-wizard__link, .blocks-sidebar__close, [aria-label="Close"]') : null;
+      const side = document.querySelector(RISE_UI.library);
+      if (t || (side && !side.contains(e.target))) closeLibraryPane();
+    }
+    function onLibKey(e) { if (libOpen && e.key === 'Escape') { e.stopPropagation(); closeLibraryPane(); } }
+
+    panel.openLibraryPane = (entry) => {
+      libEntry = entry || null;
+      if (libEntry) libEntry.setAttribute('aria-pressed', 'true');
+      panel.refreshPreviewCss();
+      if (open) { open = false; panel.render(); }
+      libOpen = true;
+      libLayer.hidden = false;
+      renderLib();
+      document.addEventListener('click', onLibClick, true);
+      document.addEventListener('keydown', onLibKey, true);
+      cancelAnimationFrame(paneFrame);
+      placeLib();
+      const s = libLayer.querySelector('.lib-search');
+      if (s) s.focus({ preventScroll: true });
+    };
+    function closeLibraryPane(opts) {
+      if (!libOpen) return;
+      libOpen = false;
+      libLayer.hidden = true;
+      cancelAnimationFrame(paneFrame); paneFrame = 0;
+      if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
+      libLayer.replaceChildren();
+      document.removeEventListener('click', onLibClick, true);
+      document.removeEventListener('keydown', onLibKey, true);
+      if (libEntry) libEntry.removeAttribute('aria-pressed');
+      if (!(opts && opts.keepTarget)) insertTarget = 'end';
+    }
+    panel.closeLibraryPane = closeLibraryPane;
 
     // ---------- position: launcher is draggable; the panel opens beside it
     const launcher = h('button', { class: 'launcher', type: 'button', 'aria-expanded': 'false', title: 'RiseUp · drag to move' },

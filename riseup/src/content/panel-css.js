@@ -187,5 +187,31 @@ details.acc .item { background: var(--bg); }
 .chip .mark { width: 20px; height: 20px; border-radius: 6px; }
 .chip .mark svg { width: 11px; height: 11px; }
 .chip.unknown { background: #5a2a2a; }
+/* RiseUp blocks inside Rise's Block library (a layer over the library's right-hand area) */
+.lib { position: fixed; z-index: 2147483644; display: flex; flex-direction: column; background: #ffffff; color: #2b2b2b; border-left: 1px solid #e4e4e4; box-shadow: -8px 0 24px rgba(0,0,0,.06); font: 14px/1.45 "DS Inter", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+.lib[hidden] { display: none; }
+.lib-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px 12px; }
+.lib-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 700; color: #2b2b2b; }
+.lib-head .lib-mark { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }
+.lib-head .lib-mark svg { width: 12px; height: 12px; color: #fff; }
+.lib-close { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #555; font-size: 20px; line-height: 1; cursor: pointer; }
+.lib-close:hover { background: #f1f1f1; }
+.lib-search { margin: 0 20px 10px; padding: 9px 12px; border: 1px solid #d6d6d6; border-radius: 8px; font: inherit; color: #2b2b2b; background: #fff; }
+.lib-search:focus { outline: 2px solid #ffa34a; outline-offset: 0; border-color: transparent; }
+.lib-body { flex: 1; overflow-y: auto; padding: 0 20px 24px; }
+.lib-group { margin: 16px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #6b6b6b; }
+.lib-card { position: relative; margin: 0 0 14px; border: 1px solid #e4e4e4; border-radius: 10px; overflow: hidden; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.lib-card:hover, .lib-card:focus-within { border-color: #ffa34a; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+.lib-thumb { position: relative; height: 150px; overflow: hidden; background: #f7f7f8; pointer-events: none; }
+.lib-stage { position: absolute; top: 0; left: 0; width: 760px; padding: 20px; transform-origin: 0 0; }
+.lib-stage .ru-c .ru-bleed { width: auto; margin-left: 0; }
+.lib-stage .ru-c, .lib-stage .ru-c * { animation-play-state: paused !important; }
+.lib-pick { display: block; width: 100%; padding: 10px 14px 12px; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.lib-pick::after { content: ""; position: absolute; inset: 0; }
+.lib-pick strong { display: block; font-size: 14px; font-weight: 700; color: #2b2b2b; }
+.lib-pick span { display: block; margin-top: 2px; font-size: 13px; color: #5f5f5f; }
+.lib-pick:focus-visible { outline: none; }
+.lib-empty { padding: 24px 0; color: #6b6b6b; }
+.lib-note { margin: 0 20px 4px; font-size: 12px; color: #6b6b6b; }
 `;
 })(globalThis);

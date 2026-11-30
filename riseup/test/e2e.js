@@ -37,10 +37,11 @@ ${markers.map((m, i) => `<section class="block-wrapper${i === 1 ? ' dark' : ''}"
 // Rise's Block library and quick-add row, as captured from a real Rise editor page.
 const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__inner"><button aria-label="Text" class="block-shortcut__block" type="button">T</button></div></div>
 <div id="portal"><div class="blocks-sidebar blocks-sidebar--open" id="blocks-sidebar"><div class="blocks-sidebar__container blocks-sidebar__container--library">
-<h2 class="blocks-sidebar__heading">Block library</h2><ul class="block-wizard__list" role="list">
+<style>#blocks-sidebar{position:fixed;top:0;right:0;width:760px;height:100vh;background:#fff;box-shadow:0 0 20px rgba(0,0,0,.2);z-index:10}.block-wizard__list-container{width:240px}</style>
+<h2 class="blocks-sidebar__heading">Block library</h2><div class="block-wizard__list-container"><ul class="block-wizard__list" role="list">
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" type="button"><div class="block-wizard__icon"></div>Magic text import</button></li>
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" id="lib-text" type="button"><div class="block-wizard__icon"></div>Text</button></li>
-</ul><div id="text-options" hidden><button type="button" id="opt-paragraph">Paragraph</button></div></div></div></div>
+</ul></div><div id="text-options" hidden><button type="button" id="opt-paragraph">Paragraph</button></div></div></div></div>
 <script>
   let n = 0;
   function newBlock() {
@@ -169,20 +170,41 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await panel.getByRole('button', { name: '← All blocks' }).click();
   assert.equal(await panel.locator('.item').count(), 3);
 
-  // "RiseUp blocks" sits at the top of Rise's Block library and opens the gallery.
+  // "RiseUp blocks" sits at the top of Rise's Block library and lists RiseUp's blocks in the library itself.
   const libEntry = page.locator('#blocks-sidebar .riseup-lib-item button');
   await libEntry.waitFor();
   assert.equal(await page.locator('#blocks-sidebar .block-wizard__item').first().textContent(), 'RiseUp blocks');
   await shot(page, '5a-library');
   await panel.locator('.head').getByRole('button', { name: 'Close' }).click(); // as a user would, before using the library
   await libEntry.click();
-  await panel.waitFor();
-  await panel.locator('.tile').first().waitFor();
-  // Insert from the library: goes where the library was opened (after block 1).
-  await panel.locator('.item .grow', { hasText: 'Flip cards' }).click();
-  await panel.getByRole('button', { name: 'Insert into lesson' }).click();
+  const pane = host.locator('.lib');
+  await pane.locator('.lib-card').nth(10).waitFor();
+  assert.ok(await pane.locator('.lib-card').count() >= 40, 'every RiseUp block is listed');
+  assert.equal(await panel.count(), 0, 'the RiseUp panel stays closed');
+  await pane.locator('.lib-thumb .ru-c').first().waitFor(); // live mini previews
+  const box = await pane.boundingBox();
+  assert.ok(box.x >= 1360 - 760 + 230 && box.width > 400, 'covers the library\'s right-hand area');
+  await shot(page, '5b-library-pane');
+  // Search narrows it; Esc and other categories close it.
+  await pane.locator('.lib-search').fill('carousel');
+  assert.equal(await pane.locator('.lib-card').count(), 1);
+  await page.keyboard.press('Escape');
+  await pane.waitFor({ state: 'hidden' });
+  await libEntry.click();
+  await pane.locator('.lib-card').first().waitFor();
+  await page.locator('#lib-text').click();
+  await pane.waitFor({ state: 'hidden' });
+  await page.evaluate(() => { document.getElementById('text-options').hidden = true; });
+  // Click a block: it goes where the library was opened (after block 1) and RiseUp's editor opens on it.
+  await libEntry.click();
+  await pane.locator('.lib-search').fill('');
+  await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: /^Flip card carousel$/ }) }).locator('.lib-pick').click();
   await panel.locator('.status.ok', { hasText: 'Added where you opened the Block library' }).waitFor();
-  assert.equal(await page.$eval('[data-block-id="b1"] + [data-block-id^="new"]', (el) => el.textContent.trim()), flipCode);
+  assert.ok(await pane.isHidden());
+  const carouselCode = await page.$eval('[data-block-id="b1"] + [data-block-id^="new"]', (el) => el.textContent.trim());
+  assert.match(carouselCode, /^\[\[RiseUp: flipcarousel [a-z0-9]{6}\]\]$/);
+  assert.equal((await panel.locator('.code-box code').textContent()).trim(), carouselCode, 'editor opens on the new block');
+  await shot(page, '5c-library-inserted');
   // Insert without the library: goes at the end of the lesson.
   await panel.getByRole('button', { name: '← All blocks' }).click();
   await panel.locator('.item .grow', { hasText: 'Stat row' }).click();
@@ -287,7 +309,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await tools.click('#backup-all');
   const backupPath = await (await bdl).path();
   const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
-  assert.equal(backup.courses.TESTCOURSE123.components.length, 3);
+  assert.equal(backup.courses.TESTCOURSE123.components.length, 4);
   tools.once('dialog', (d) => d.accept());
   await tools.click('#delete');
   await tools.locator('#backup-status', { hasText: 'Deleted' }).waitFor();
@@ -295,7 +317,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   tools.once('dialog', (d) => d.accept());
   await tools.setInputFiles('#restore-input', backupPath);
   await tools.locator('#backup-status', { hasText: 'Restored 1 course' }).waitFor();
-  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 3);
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 4);
 
   // Open the published course from disk: blocks work without the extension.
   const dir = path.join(profile, 'unzipped');
