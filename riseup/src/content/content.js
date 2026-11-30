@@ -704,7 +704,7 @@
     return h('details', { class: 'acc', style: 'margin-top:12px', open: mode === 'custom' },
       h('summary', null, 'Background', h('span', { class: 'count' }, mode === 'custom' ? 'Custom' : mode === 'none' ? 'None' : (hasDefault ? 'Course default' : ''))),
       h('div', { class: 'acc-body' },
-        field('Background', selectInput(mode, [['default', hasDefault ? 'Course default' : 'Course default (none set)'], ['custom', 'Custom for this block'], ['none', 'None']], (v) => { data.bgMode = v; changed(); panel.render(); })),
+        field('Background', selectInput(mode, [['none', 'None'], ['default', hasDefault ? 'Course default' : 'Course default (none set)'], ['custom', 'Custom for this block']], (v) => { data.bgMode = v; changed(); panel.render(); })),
         mode === 'custom' ? formFields(RU.BG_FIELDS, data, changed) : h('p', { class: 'empty' }, hasDefault ? 'Uses the course default from Blocks \u2192 Block look.' : 'Set a default for every block under Blocks \u2192 Block look, or choose Custom.')));
   }
 
@@ -1461,7 +1461,8 @@
 
     async function pickFromLibrary(type) {
       const def = RU.TYPES[type];
-      const c = { id: RU.newComponentId(), type, name: def.label, data: def.defaults() };
+      // New blocks start with no background; authors can choose the course default or their own in Style.
+      const c = { id: RU.newComponentId(), type, name: def.label, data: Object.assign(def.defaults(), { bgMode: 'none' }) };
       state.config.components.push(c);
       saveConfig({ now: true });
       closeLibraryPane({ keepTarget: true });

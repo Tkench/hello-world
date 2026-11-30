@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.17.1. For the proof of concept only three blocks are offered: Statistics, Animated text and Timeline, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.17.2. For the proof of concept only three blocks are offered: Statistics, Animated text and Timeline, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 

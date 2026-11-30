@@ -215,6 +215,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   assert.equal(await drawer.locator('h2').textContent(), 'Animated text');
   await drawer.locator('label.field', { hasText: /^Text/ }).locator('textarea').fill('Fire triangle');
   await host.locator('.bv .ru-c-animtext', { hasText: 'Fire triangle' }).waitFor({ state: 'attached' }); // the block in the lesson updates
+  assert.equal(await drawer.locator('label.field', { hasText: 'Background' }).locator('select').inputValue(), 'none', 'new blocks have no background');
   assert.ok(await host.locator('.bv-editing').count() === 1, 'the block being edited is highlighted');
   await shot(page, '4-block-editor');
   await page.keyboard.press('Escape'); // leaves the text box
