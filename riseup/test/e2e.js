@@ -191,9 +191,13 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
     await libEntry.click();
     await pane.locator('.lib-card').first().waitFor();
     await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: new RegExp('^' + label + '$') }) }).locator('.lib-pick').click();
-    await panel.locator('.status.ok', { hasText: where === 'here' ? 'Added where you opened the Block library' : 'Added at the end of the lesson' }).waitFor();
+    const toast = host.locator('.toast.ok', { hasText: where === 'here' ? label + ' added. Click it' : label + ' added at the end of the lesson' });
+    await toast.waitFor();
     assert.equal(await newBlocks.count(), n + 1);
     assert.ok(await pane.isHidden());
+    assert.equal(await panel.count(), 0, 'the RiseUp panel doesn\'t pop up');
+    await toast.getByRole('button', { name: 'Edit now' }).click();
+    await panel.waitFor();
     const sel = where === 'here' ? '[data-block-id="b1"] + [data-block-id^="new"]' : '.blocks-lesson > [data-block-id^="new"]:last-child';
     return page.$eval(sel, (el) => el.textContent.trim());
   }
@@ -222,8 +226,22 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await page.evaluate(() => document.getElementById('lib-text').closest('li').remove());
   const statCode = await pick('Stat row', 'end');
   await host.locator('.bv-edit', { hasText: 'Stat row' }).waitFor({ state: 'attached' });
-  await panel.getByRole('button', { name: '← All blocks' }).click();
-  assert.equal(await panel.locator('.item').count(), 4);
+  // If Rise won't take a block at all, nothing is added and a report can be copied.
+  await page.evaluate(() => document.querySelector('.block-shortcut').remove());
+  await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
+  await libEntry.click();
+  await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: /^Quote card$/ }) }).locator('.lib-pick').click();
+  const fail = host.locator('.toast.error', { hasText: 'nothing was added' });
+  await fail.waitFor({ timeout: 20000 });
+  await shot(page, '5d-insert-failed');
+  const reportDl = page.waitForEvent('download', { timeout: 3000 }).catch(() => null);
+  await fail.getByRole('button', { name: 'Copy details' }).click();
+  await host.locator('.toast.ok', { hasText: /Details copied|downloaded/ }).waitFor();
+  await reportDl;
+  await launcher.click();
+  await panel.getByRole('tab', { name: 'Blocks' }).click();
+  if (await panel.getByRole('button', { name: '← All blocks' }).count()) await panel.getByRole('button', { name: '← All blocks' }).click();
+  assert.equal(await panel.locator('.item').count(), 4, 'the failed block isn\'t kept');
 
   // "Paste" the codes into the lesson; chips appear beside them in the editor.
   markers = [flipCode, statCode, '[[RiseUp: hero zzzzzz]]', sortCode];

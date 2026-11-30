@@ -228,5 +228,17 @@ details.acc .item { background: var(--bg); }
 .bv-edit:hover { opacity: 1; }
 .bv-edit .mark { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }
 .bv-edit .mark svg { width: 11px; height: 11px; }
+/* Toast */
+.toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483647; }
+.toast { display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px)); padding: 10px 10px 10px 12px; border-radius: 12px; background: #2b2b2b; color: #f5f5f5; font: 13px/1.45 "RiseUp Poppins", Poppins, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.3); animation: ru-toast-in .2s ease-out; }
+.toast.error { border-left: 3px solid #f04f4d; }
+.toast.ok { border-left: 3px solid #3bcfab; }
+.toast .mark { flex: none; width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }
+.toast .mark svg { width: 12px; height: 12px; }
+.toast-text { flex: 1; }
+.toast-btn { flex: none; padding: 6px 12px; border: 0; border-radius: 8px; background: #fff; color: #2b2b2b; font: 700 12px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.toast-x { flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #b9b9b9; font-size: 18px; cursor: pointer; }
+.toast-x:hover { background: #393939; color: #fff; }
+@keyframes ru-toast-in { from { opacity: 0; transform: translateY(8px); } }
 `;
 })(globalThis);

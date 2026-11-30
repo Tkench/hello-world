@@ -961,6 +961,7 @@
     library: '#blocks-sidebar',
     textShortcut: '.block-shortcut__block[aria-label="Text"]',
     editors: '.blocks-renderer__item [contenteditable="true"]',
+    blockItems: '.blocks-renderer__item',
   };
   const LIB_ITEM_CLASS = 'riseup-lib-item';
   let libAdds = [];
@@ -1020,29 +1021,69 @@
    * editing so Rise saves it. Returns where it went, or '' if it couldn't.
    */
   async function insertIntoLesson(marker) {
-    const editors = () => Array.from(document.querySelectorAll(RISE_UI.editors));
-    const before = new Set(editors());
-    const fresh = () => editors().find((e) => !before.has(e));
+    const log = [];
+    insertLog = { at: new Date().toISOString(), version: chrome.runtime.getManifest().version, steps: log };
+    const note = (s) => log.push(Math.round(performance.now()) + 'ms ' + s);
+    const blockItems = () => Array.from(document.querySelectorAll(RISE_UI.blockItems));
+    const idOf = (el) => el.getAttribute('data-block-id') || el.id || '';
+    const beforeIds = new Set(blockItems().map(idOf));
+    const beforeEds = new Set(document.querySelectorAll(RISE_UI.editors));
+    const newBlock = () => blockItems().find((el) => idOf(el) && !beforeIds.has(idOf(el)));
+    const freshEditor = () => Array.from(document.querySelectorAll(RISE_UI.editors)).find((e) => !beforeEds.has(e) && !e.closest('[data-riseup-ignore]'));
+    const added = () => newBlock() || freshEditor();
+    note('start: ' + beforeIds.size + ' blocks, ' + beforeEds.size + ' editors, target ' + insertTarget);
+
+    // Click like a person: a plain click first, then the full pointer sequence if nothing happened.
+    async function press(el, label, until, ms) {
+      if (!el) { note(label + ': not found'); return null; }
+      note(label + ': ' + describe(el));
+      el.click();
+      let got = await waitFor(until, ms);
+      if (got) return got;
+      const r = el.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, composed: true, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerType: 'mouse', isPrimary: true }, o)));
+      el.dispatchEvent(new MouseEvent('mousedown', o));
+      el.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerType: 'mouse', isPrimary: true }, o, { buttons: 0 })));
+      el.dispatchEvent(new MouseEvent('mouseup', Object.assign({}, o, { buttons: 0 })));
+      note(label + ': pressed again with pointer events');
+      got = await waitFor(until, ms);
+      if (!got) note(label + ': nothing happened');
+      return got;
+    }
+
     let where = '';
     // 1. Where the library was opened: its Text entry, then a plain paragraph if it offers a choice.
     const lib = insertTarget === 'library' && document.querySelector(RISE_UI.libraryList);
     if (lib) {
       const textLink = Array.from(lib.querySelectorAll('.block-wizard__link')).find((b) => b.textContent.trim() === 'Text' && !b.closest('.' + LIB_ITEM_CLASS));
-      if (textLink) {
-        textLink.click();
-        const next = await waitFor(() => fresh() || paragraphOption(), 2500);
-        if (next && !next.isContentEditable && next.getAttribute('contenteditable') !== 'true') next.click();
-        if (await waitFor(fresh, 2500)) where = 'here';
-      }
-    }
+      const next = await press(textLink, 'library Text', () => added() || paragraphOption(), 2000);
+      if (next && !added()) {
+        note('library options: ' + sidebarOutline());
+        await press(paragraphOption(), 'Paragraph option', added, 3000);
+      } else if (!next && textLink) note('library after Text: ' + sidebarOutline());
+      if (added()) where = 'here';
+    } else note('library not open');
     // 2. Otherwise the end of the lesson, with the quick-add Text button.
     if (!where) {
       const shortcuts = Array.from(document.querySelectorAll(RISE_UI.textShortcut));
-      const sc = shortcuts[shortcuts.length - 1];
-      if (sc) { sc.click(); if (await waitFor(fresh, 2500)) where = 'end'; }
+      note('quick-add Text buttons: ' + shortcuts.length);
+      if (await press(shortcuts[shortcuts.length - 1], 'quick-add Text', added, 3000)) where = 'end';
     }
-    const ed = fresh();
-    if (!ed) return '';
+    if (!where) { note('no new block appeared'); return ''; }
+
+    // 3. Find the new block's text editor; Rise may only switch editing on once the block is in view and active.
+    const blk = newBlock();
+    note('new block: ' + (blk ? describe(blk) : 'none (new editor only)'));
+    const editorIn = () => (blk ? Array.from(blk.querySelectorAll('[contenteditable="true"]'))[0] : freshEditor());
+    if (blk) blk.scrollIntoView({ block: 'center' });
+    let ed = await waitFor(editorIn, 2500);
+    if (!ed && blk) {
+      const target = blk.querySelector('.block-text__container, .tiptap-editor, .ProseMirror, .block__content') || blk;
+      ed = await press(target, 'activate new block', editorIn, 2500);
+    }
+    if (!ed) { note('new block has no editable text'); return ''; }
+    note('editor: ' + describe(ed));
     ed.focus();
     const sel = document.getSelection();
     const range = document.createRange();
@@ -1050,12 +1091,44 @@
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand('insertText', false, marker);
-    ed.dispatchEvent(new Event('input', { bubbles: true }));
-    await sleep(120);
-    if (!ed.textContent.includes(marker)) return '';
-    ed.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await sleep(150);
+    if (!ed.textContent.includes(marker)) {
+      note('typing with insertText did not stick; trying a paste');
+      const dt = new DataTransfer();
+      dt.setData('text/plain', marker);
+      range.selectNodeContents(ed);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      await sleep(200);
+    }
+    if (!ed.textContent.includes(marker)) { note('text in the block is still: ' + JSON.stringify(ed.textContent.slice(0, 80))); return ''; }
+    note('done: ' + where);
+    ed.blur();
     insertTarget = 'end';
     return where;
+  }
+
+  let insertLog = null;
+  /** A short description of an element, for the diagnostic report (Rise's own UI only). */
+  function describe(el) {
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 4).join('.') : '';
+    const aria = el.getAttribute('aria-label');
+    return '<' + el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (aria ? ' aria-label="' + aria + '"' : '') + (el.hasAttribute('data-block-id') ? ' data-block-id' : '') + '>';
+  }
+  /** Outline of the Block library's elements and labels, for the diagnostic report. */
+  function sidebarOutline() {
+    const side = document.querySelector(RISE_UI.library);
+    if (!side) return 'library closed';
+    const out = [];
+    const walk = (el, depth) => {
+      if (out.length > 160 || el.closest('.' + LIB_ITEM_CLASS)) return;
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').slice(0, 40);
+      out.push('  '.repeat(Math.min(depth, 12)) + describe(el) + (own ? ' "' + own + '"' : ''));
+      for (const c of el.children) if (!/^(svg|path|style|script)$/i.test(c.tagName)) walk(c, depth + 1);
+    };
+    walk(side, 0);
+    return '\n' + out.join('\n');
   }
 
   // ================================================================ backup
@@ -1111,7 +1184,19 @@
     const chipLayer = h('div', { class: 'ru' });
     const libLayer = h('div', { class: 'lib', hidden: true, role: 'dialog', 'aria-label': 'RiseUp blocks' });
     const viewLayer = h('div', { class: 'ru views' });
-    shadow.append(style, previewStyle, viewLayer, chipLayer, libLayer, wrap);
+    const toastLayer = h('div', { class: 'ru toasts', role: 'status', 'aria-live': 'polite' });
+    shadow.append(style, previewStyle, viewLayer, chipLayer, libLayer, toastLayer, wrap);
+    let toastTimer = 0;
+    /** A small message at the bottom of the screen, with optional buttons. */
+    panel.toast = (text, kind, actions, ms) => {
+      clearTimeout(toastTimer);
+      if (!text) { toastLayer.replaceChildren(); return; }
+      toastLayer.replaceChildren(h('div', { class: 'toast ' + (kind || '') },
+        h('span', { class: 'mark' }, svg('up')), h('span', { class: 'toast-text' }, text),
+        (actions || []).map(([label, fn]) => h('button', { class: 'toast-btn', type: 'button', onclick: fn }, label)),
+        h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Dismiss', onclick: () => panel.toast('') }, '\u00d7')));
+      if (ms) toastTimer = setTimeout(() => panel.toast(''), ms);
+    };
     document.documentElement.appendChild(host);
     panel.host = host;
 
@@ -1246,16 +1331,28 @@
       state.config.components.push(c);
       saveConfig({ now: true });
       closeLibraryPane({ keepTarget: true });
-      const marker = RU.markerFor(c);
-      panel.openBlock(c.id);
-      panel.status('Adding the ' + def.label.toLowerCase() + ' to the lesson…');
-      const where = await insertIntoLesson(marker);
-      if (where) panel.status((where === 'here' ? 'Added where you opened the Block library.' : 'Added at the end of the lesson. Move it with Rise’s Manage Blocks if needed.') + ' Change its content below.', 'ok');
-      else {
+      panel.toast('Adding the ' + def.label.toLowerCase() + '\u2026');
+      let where = '';
+      try { where = await insertIntoLesson(RU.markerFor(c)); } catch (e) { if (insertLog) insertLog.steps.push('error: ' + (e && e.message)); }
+      if (where) {
+        panel.toast((where === 'here' ? def.label + ' added.' : def.label + ' added at the end of the lesson.') + ' Click it to change its content.', 'ok',
+          [['Edit now', () => { panel.toast(''); panel.openBlock(c.id); }]], 9000);
+      } else {
         state.config.components = state.config.components.filter((x) => x !== c);
         saveConfig({ now: true });
-        panel.openGallery();
-        panel.status('Rise didn\u2019t let RiseUp add the block this time. Try again from the Block library; if it keeps happening, please send a screenshot of the library.', 'error');
+        panel.toast('Rise didn\u2019t take the new block, so nothing was added. Copy the details and send them over so it can be fixed.', 'error',
+          [['Copy details', () => copyDetails()]]);
+      }
+    }
+    async function copyDetails() {
+      const text = 'RiseUp insert report\n' + JSON.stringify(insertLog, null, 1);
+      try { await navigator.clipboard.writeText(text); panel.toast('Details copied. Paste them into your message.', 'ok', null, 6000); }
+      catch (e) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        a.download = 'riseup-insert-report.txt';
+        document.documentElement.appendChild(a); a.click(); a.remove();
+        panel.toast('Copying was blocked, so the details were downloaded as riseup-insert-report.txt.', 'ok', null, 8000);
       }
     }
 
