@@ -35,7 +35,7 @@ ${markers.map((m, i) => `<section class="block-wrapper${i === 1 ? ' dark' : ''}"
 </div></main>${editable ? RISE_EDITOR_UI : ''}</body></html>`;
 
 // Rise's Block library and quick-add row, as captured from a real Rise editor page.
-const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__inner"><button aria-label="Text" class="block-shortcut__block" type="button">T</button></div></div>
+const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:8px;right:16px;z-index:5"><button type="button" id="rise-preview">Preview</button></header><div class="block-shortcut"><div class="block-shortcut__inner"><button aria-label="Text" class="block-shortcut__block" type="button">T</button></div></div>
 <div id="portal"><div class="blocks-sidebar blocks-sidebar--open" id="blocks-sidebar"><div class="blocks-sidebar__container blocks-sidebar__container--library">
 <style>#blocks-sidebar{position:fixed;top:0;left:0;width:300px;height:100vh;background:#fff;box-shadow:0 0 20px rgba(0,0,0,.2);z-index:10}</style>
 <div class="blocks-sidebar__header"><h2 class="blocks-sidebar__heading">Block library</h2><button class="blocks-sidebar__close" aria-label="Close" type="button">x</button></div><div class="block-wizard__list-container"><ul class="block-wizard__list" role="list">
@@ -286,7 +286,8 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await host.locator('.bv-edit[aria-label="Edit Statistics"]').click();
   await host.locator('.drawer h2', { hasText: 'Statistics' }).waitFor();
   await shot(page, '5-editor-chips');
-  await host.locator('.drawer').getByRole('button', { name: 'Done' }).click();
+  await page.locator('#rise-preview').click(); // Rise's Preview tidies the Edit sidebar away
+  await host.locator('.drawer').waitFor({ state: 'detached' });
 
   // ---- Find
   await launcher.click();

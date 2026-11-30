@@ -861,6 +861,7 @@
       { key: 'title', label: 'Heading (optional)', type: 'text' },
       { key: 'intro', label: 'Introduction (optional)', type: 'text' },
       { key: 'current', label: 'Show “Now” at point number (0 for none)', type: 'number', min: 0, max: 20 },
+      { key: 'progress', label: 'Progress line', type: 'select', options: [['all', 'Fill the whole line as it appears (up to “Now” if set)'], ['learner', 'Fill as the learner opens each point']] },
       { key: 'items', label: 'Points', type: 'list', itemLabel: 'Point', min: 2, max: 20, fields: [
         { key: 'date', label: 'Date or step', type: 'text' },
         { key: 'title', label: 'Title', type: 'text' },
@@ -869,7 +870,7 @@
         { key: 'color', label: 'Colour (optional)', type: 'color' },
       ] },
     ],
-    defaults: () => ({ layout: 'roadmap', scheme: 'colourful', title: 'Reporting a hazard', intro: 'Select each point to find out more.', current: 0, items: [
+    defaults: () => ({ layout: 'roadmap', scheme: 'colourful', title: 'Reporting a hazard', intro: 'Select each point to find out more.', current: 0, progress: 'all', items: [
       { date: 'Step 1', title: 'Spot it', text: 'Notice anything that could cause harm, from trailing cables to blocked fire exits.', icon: 'search', color: '' },
       { date: 'Step 2', title: 'Make it safe', text: 'If you can do so safely, stop others getting hurt: warn people, cordon off the area or switch equipment off.', icon: 'shield', color: '' },
       { date: 'Step 3', title: 'Report it', text: 'Log it in the safety app within 24 hours, with a photo if you can.', icon: 'chat', color: '' },
@@ -884,12 +885,20 @@
       const items = (d.items || []).filter((it) => it && (it.title || it.date || it.text));
       const n = Math.max(items.length, 1);
       const current = Math.max(0, Math.min(items.length, parseInt(d.current, 10) || 0));
-      const doneCount = current || items.length;
+      // How far the progress line is filled: the whole way (or to "Now") as it appears,
+      // or up to the furthest point the learner has opened, remembered on their device.
+      const byLearner = d.progress === 'learner';
+      const fullLine = !byLearner && !current;
+      const saveId = ctx && ctx.id;
+      const remember = byLearner && saveId && !(ctx && ctx.static) && RU.progress && win;
+      let reached = byLearner ? 0 : (current || items.length);
+      if (remember) reached = Math.min(items.length, Number(((RU.progress.read(win, ctx.courseKey).timelines) || {})[saveId]) || 0);
+      const segFor = (i) => (fullLine ? 1 : i < reached - 1 ? 1 : i === reached - 1 ? 0.5 : 0);
       const colourful = d.scheme !== 'course';
       const colours = items.map((it, i) => RU._safeColor(it.color) || (colourful ? TL_PALETTE[i % TL_PALETTE.length] : ''));
       const id = uid('ru-tlx');
       const wrap = el(doc, 'section', {
-        class: 'ru-tlx ru-tlx-' + layout + (still ? '' : ' ru-tlx-anim') + (colourful ? ' ru-tlx-colourful' : ''),
+        class: 'ru-tlx ru-tlx-' + layout + (still ? ' ru-tlx-settled' : ' ru-tlx-anim') + (colourful ? ' ru-tlx-colourful' : '') + (byLearner ? ' ru-tlx-learner' : ''),
         style: '--n:' + n,
       });
       if (d.title || d.intro) wrap.appendChild(el(doc, 'header', { class: 'ru-tlx-head' }, [
@@ -900,8 +909,7 @@
         const c = colours[i];
         const cp = colours[i - 1] || c;
         // How much of the line leading to this point is filled: all, half (the "Now" point) or none.
-        const seg = !current || i < current - 1 ? 1 : i === current - 1 ? 0.5 : 0;
-        return '--i:' + i + ';--seg:' + seg + (c ? ';--c:' + c + ';--ci:' + RU.inkFor(c) + ';--cp:' + cp : '');
+        return '--i:' + i + ';--seg:' + segFor(i) + (c ? ';--c:' + c + ';--ci:' + RU.inkFor(c) + ';--cp:' + cp : '');
       };
       const textBlocks = (text) => String(text || '').split(/\n{2,}/).filter((t) => t.trim()).map((t) => el(doc, 'p', { class: 'ru-tlx-text', text: t.trim() }));
       const chev = () => el(doc, 'span', { class: 'ru-tlx-chev', 'aria-hidden': 'true' });
@@ -909,7 +917,7 @@
       // ---------- points: each card opens in place to show more information
       const buttons = [];
       const lis = items.map((it, i) => {
-        const li = el(doc, 'li', { class: 'ru-tlx-item' + (i % 2 ? ' is-odd' : ' is-even') + (i < doneCount ? ' is-done' : '') + (current && i === current - 1 ? ' is-now' : ''), style: vars(i) });
+        const li = el(doc, 'li', { class: 'ru-tlx-item' + (i % 2 ? ' is-odd' : ' is-even') + (i < reached ? ' is-done' : '') + (current && i === current - 1 ? ' is-now' : ''), style: vars(i) });
         const date = it.date ? el(doc, 'span', { class: 'ru-tlx-date', text: it.date }) : null;
         const title = el(doc, 'span', { class: 'ru-tlx-title', text: it.title || '' });
         let face;
@@ -945,18 +953,32 @@
       // ---------- the line
       const track = el(doc, 'div', { class: 'ru-tlx-track' });
       let wave = null;
+      // The wave is drawn at its real width (not stretched), so how far it is drawn matches the points.
+      const ys = items.map((_, i) => (i % 2 ? 112 : 48));
+      const wavePath = (W) => {
+        const u = W / n; // width of one point
+        const X = (k) => (k * u).toFixed(1);
+        let p = 'M0 80 C' + X(0.25) + ' 80 ' + X(0.25) + ' ' + ys[0] + ' ' + X(0.5) + ' ' + ys[0];
+        for (let i = 1; i < items.length; i++) p += ' C' + X(i) + ' ' + ys[i - 1] + ' ' + X(i) + ' ' + ys[i] + ' ' + X(i + 0.5) + ' ' + ys[i];
+        const last = items.length - 0.5;
+        return p + ' C' + X(last + 0.25) + ' ' + ys[ys.length - 1] + ' ' + X(last + 0.25) + ' 80 ' + X(n) + ' 80';
+      };
+      let waveW = 0;
+      const drawWave = (W) => {
+        if (!wave || !W || Math.abs(W - waveW) < 0.5) return;
+        waveW = W;
+        const svgEl = wave.querySelector('svg');
+        svgEl.setAttribute('viewBox', '0 0 ' + W.toFixed(1) + ' 160');
+        wave.querySelectorAll('path').forEach((path) => path.setAttribute('d', wavePath(W)));
+      };
       if (layout === 'wave') {
-        const ys = items.map((_, i) => (i % 2 ? 112 : 48));
-        let dpath = 'M0 80 C25 80 25 ' + ys[0] + ' 50 ' + ys[0];
-        for (let i = 1; i < items.length; i++) dpath += ' C' + ((i - 1) * 100 + 100) + ' ' + ys[i - 1] + ' ' + (i * 100) + ' ' + ys[i] + ' ' + (i * 100 + 50) + ' ' + ys[i];
-        const lastX = (items.length - 1) * 100 + 50;
-        dpath += ' C' + (lastX + 25) + ' ' + ys[ys.length - 1] + ' ' + (lastX + 25) + ' 80 ' + (n * 100) + ' 80';
         const stops = (colourful ? colours : ['', '']).map((c, i, a) => '<stop offset="' + (a.length > 1 ? i / (a.length - 1) : 0) + '" style="stop-color:' + (c || 'var(--ru-accent)') + '"/>').join('');
         wave = el(doc, 'div', { class: 'ru-tlx-wave', 'aria-hidden': 'true' });
-        wave.innerHTML = '<svg viewBox="0 0 ' + (n * 100) + ' 160" preserveAspectRatio="none" width="100%" height="160">' +
-          '<defs><linearGradient id="' + id + '-g" x1="0" x2="1" y1="0" y2="0">' + stops + '</linearGradient></defs>' +
-          '<path class="ru-tlx-wave-bg" d="' + dpath + '" fill="none" vector-effect="non-scaling-stroke"/>' +
-          '<path class="ru-tlx-wave-fg" d="' + dpath + '" fill="none" stroke="url(#' + id + '-g)" pathLength="1" vector-effect="non-scaling-stroke"/></svg>';
+        wave.innerHTML = '<svg viewBox="0 0 ' + (n * 100) + ' 160" width="100%" height="160">' +
+          '<defs><linearGradient id="' + id + '-g" gradientUnits="objectBoundingBox" x1="0" x2="1" y1="0" y2="0">' + stops + '</linearGradient></defs>' +
+          '<path class="ru-tlx-wave-bg" fill="none"/>' +
+          '<path class="ru-tlx-wave-fg" fill="none" stroke="url(#' + id + '-g)" pathLength="1"/></svg>';
+        drawWave(n * 100);
         track.appendChild(wave);
       } else if (layout === 'vertical') {
         const grad = colourful && colours.length > 1 ? 'linear-gradient(180deg,' + colours.join(',') + ')' : '';
@@ -975,7 +997,51 @@
         next = el(doc, 'button', { type: 'button', class: 'ru-tlx-pager ru-tlx-pager-next', 'aria-label': 'Scroll the timeline on', hidden: true, onclick: () => scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: still ? 'auto' : 'smooth' }) }, '›');
         frame.append(prev, next);
       }
+      // ---------- the progress fill: wave stroke and vertical line follow `reached`
+      let from = 0;
+      const lineFraction = () => {
+        if (fullLine) return 1;
+        if (!reached) return 0;
+        const k = reached - 1;
+        if (wave) {
+          const path = wave.querySelector('.ru-tlx-wave-fg');
+          try {
+            const L = path.getTotalLength();
+            if (!L) throw new Error('not laid out');
+            const x = (k + 0.5) * (waveW / n);
+            let lo = 0, hi = L;
+            for (let j = 0; j < 22; j++) { const mid = (lo + hi) / 2; if (path.getPointAtLength(mid).x < x) lo = mid; else hi = mid; }
+            return lo / L;
+          } catch (e) { return (k + 0.5) / n; }
+        }
+        if (layout === 'vertical') {
+          const node = lis[k] && lis[k].querySelector('.ru-tlx-node');
+          const lr = list.getBoundingClientRect();
+          if (!node || !lr.height) return (k + 0.5) / n;
+          const nr = node.getBoundingClientRect();
+          return Math.min(1, (nr.top + nr.height / 2 - lr.top) / lr.height);
+        }
+        return 1;
+      };
+      const showFill = () => {
+        const f = lineFraction();
+        wrap.style.setProperty('--wave-off', (1 - f).toFixed(4));
+        wrap.style.setProperty('--vfill', (f * 100).toFixed(2) + '%');
+        wrap.style.setProperty('--from', String(from));
+        wrap.style.setProperty('--fill-dur', Math.max(0.5, Math.abs(reached - from) * 0.35).toFixed(2) + 's');
+      };
+      function setReached(r) {
+        if (r <= reached) return;
+        from = reached;
+        reached = r;
+        lis.forEach((li, i) => { li.style.setProperty('--seg', String(segFor(i))); li.classList.toggle('is-done', i < reached); });
+        showFill();
+        if (remember) RU.progress.update(win, ctx.courseKey, (p) => { p.timelines = p.timelines || {}; p.timelines[saveId] = reached; });
+      }
+      showFill();
       const layoutChanged = () => {
+        if (wave) drawWave(track.offsetWidth);
+        showFill();
         if (wave && lis[0]) {
           // The wave sits in the band between the cards; the band moves down as cards above it open.
           const node = lis[0].querySelector('.ru-tlx-node');
@@ -998,7 +1064,7 @@
         const open = buttons[i].getAttribute('aria-expanded') !== 'true';
         buttons[i].setAttribute('aria-expanded', String(open));
         lis[i].classList.toggle('is-selected', open);
-        if (open) scrollToItem(i);
+        if (open) { scrollToItem(i); if (byLearner) setReached(i + 1); }
         if (win) win.requestAnimationFrame(layoutChanged);
       }
       buttons.forEach((b, i) => {
@@ -1023,6 +1089,7 @@
         if (horizontal) {
           onVisible(win, wrap, () => {
             wrap.classList.add('ru-tlx-in');
+            win.setTimeout(() => wrap.classList.add('ru-tlx-settled'), (n * TL_STEP + 1.2) * 1000);
             // Long timelines scroll sideways as they build, unless the learner takes over.
             const max = scroller.scrollWidth - scroller.clientWidth;
             if (max <= 4) return;
@@ -1030,8 +1097,8 @@
             scroller.style.scrollSnapType = 'none'; // snapping would fight the steady scroll
             const halt = () => { stop = true; scroller.style.scrollSnapType = ''; };
             ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((t) => scroller.addEventListener(t, halt, { once: true, passive: true }));
-            const frac = current ? (current - 0.5) / n : 1;
-            const total = (current || n) * TL_STEP * 1000;
+            const frac = byLearner ? 1 : current ? (current - 0.5) / n : 1;
+            const total = (byLearner ? n : (current || n)) * TL_STEP * 1000;
             const t0 = win.performance.now();
             const tick = (t) => {
               if (stop) return;
@@ -1043,22 +1110,12 @@
             win.requestAnimationFrame(tick);
           });
         } else {
-          wrap.classList.add('ru-tlx-in');
+          // Points arrive as learners scroll to them; the line fills once the timeline appears.
           lis.forEach((li) => onVisible(win, li, () => li.classList.add('is-in')));
-          // The centre line fills as learners scroll down past the points.
-          let frameReq = 0;
-          let wasConnected = false;
-          const fill = () => {
-            frameReq = 0;
-            if (!wrap.isConnected) { if (wasConnected) doc.removeEventListener('scroll', onScroll, true); return; }
-            wasConnected = true;
-            const r = list.getBoundingClientRect();
-            const p = r.height ? Math.max(0, Math.min(1, (win.innerHeight * 0.65 - r.top) / r.height)) : 1;
-            wrap.style.setProperty('--vfill', (p * 100).toFixed(1) + '%');
-          };
-          const onScroll = () => { if (!frameReq) frameReq = win.requestAnimationFrame(fill); };
-          doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
-          if (win) { win.addEventListener('resize', onScroll); win.requestAnimationFrame(fill); }
+          onVisible(win, wrap, () => {
+            wrap.classList.add('ru-tlx-in');
+            win.setTimeout(() => wrap.classList.add('ru-tlx-settled'), (n * TL_STEP + 1.2) * 1000);
+          });
         }
       }
       return wrap;
@@ -1149,7 +1206,7 @@
 .ru-c .ru-tlx-wave .ru-tlx-wave { position: absolute; left: 0; right: 0; top: 84px; height: 160px; pointer-events: none; }
 .ru-c .ru-tlx-wave .ru-tlx-wave svg { display: block; overflow: visible; }
 .ru-c .ru-tlx-wave-bg { stroke: var(--ru-line); stroke-width: 4px; }
-.ru-c .ru-tlx-wave-fg { stroke-width: 4px; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.ru-c .ru-tlx-wave-fg { stroke-width: 4px; stroke-linecap: round; stroke-dasharray: 1 2; stroke-dashoffset: var(--wave-off, 0); }
 
 /* Steps */
 .ru-c .ru-tlx-steps { --w: 168px; }
@@ -1173,7 +1230,9 @@
 /* Vertical */
 .ru-c .ru-tlx-vertical .ru-tlx-items { position: relative; }
 .ru-c .ru-tlx-vertical .ru-tlx-line { position: absolute; left: 50%; top: 8px; bottom: 8px; width: 4px; margin-left: -2px; border-radius: 4px; background: var(--ru-line); overflow: hidden; }
-.ru-c .ru-tlx-vertical .ru-tlx-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--ru-accent); clip-path: inset(0 0 calc(100% - var(--vfill, 100%)) 0); transition: clip-path .25s linear; }
+.ru-c .ru-tlx-vertical .ru-tlx-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--ru-accent); clip-path: inset(0 0 calc(100% - var(--vfill, 100%)) 0); }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-fill { transition: clip-path calc(var(--n) * var(--tl-step)) linear .2s; }
+.ru-c .ru-tlx-vertical.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-fill { clip-path: inset(0 0 100% 0); }
 .ru-c .ru-tlx-vertical li.ru-tlx-item { width: 50%; padding: 0 44px 26px 0; }
 .ru-c .ru-tlx-vertical li.ru-tlx-item.is-odd { margin-left: 50%; padding: 0 0 26px 44px; }
 .ru-c .ru-tlx-vertical .ru-tlx-node { position: absolute; top: 4px; right: -19px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ru-card); border: 3px solid var(--c); color: var(--c); cursor: pointer; }
@@ -1221,6 +1280,12 @@
 .ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item.is-odd:not(.is-in) { transform: translateX(36px); }
 .ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item .ru-tlx-node { transition: transform .5s cubic-bezier(.34,1.7,.64,1) .25s, opacity .3s ease .25s; }
 .ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item:not(.is-in) .ru-tlx-node { transform: scale(0); opacity: 0; }
+/* Once the timeline has animated on, later changes (hover, opening, progress) happen straight away */
+.ru-c .ru-tlx-settled .ru-tlx-node, .ru-c .ru-tlx-settled .ru-tlx-card { transition-delay: 0s !important; }
+/* Filling as the learner opens points: the line runs on from where it was, point by point */
+.ru-c .ru-tlx-learner.ru-tlx-settled .ru-tlx-seg { transition: transform .35s linear !important; transition-delay: max(0s, calc((var(--i) - var(--from, 0)) * .35s)) !important; }
+.ru-c .ru-tlx-learner.ru-tlx-settled .ru-tlx-wave-fg, .ru-c .ru-tlx-learner.ru-tlx-settled .ru-tlx-fill { transition: stroke-dashoffset var(--fill-dur, .6s) ease-in-out, clip-path var(--fill-dur, .6s) ease-in-out !important; }
+.ru-c .ru-tlx-learner.ru-tlx-settled .ru-tlx-node { transition-delay: max(.1s, calc((var(--i) - var(--from, 0)) * .35s + .2s)) !important; }
 @media (prefers-reduced-motion: reduce) { .ru-c .ru-tlx *, .ru-c .ru-tlx *::before, .ru-c .ru-tlx *::after { transition: none !important; animation: none !important; } }
 `;
   RU.COMPONENT_CSS += LAYOUT_CSS + TIMELINE_CSS;

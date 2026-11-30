@@ -1222,3 +1222,35 @@ test('timeline: four layouts; selecting a point shows more information; keyboard
   const old = comps.renderComponent(doc, { id: 'old', type: 'timeline', data: { title: 'T', items: [{ date: '1', title: 'A', text: 'a' }, { date: '2', title: 'B', text: 'b' }] } }, { static: true });
   assert.equal(old.querySelectorAll('.ru-tlx-item').length, 2);
 });
+
+test('timeline progress line: fills fully, to "Now", or as the learner opens points (remembered)', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-layout.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, url: 'https://example.com/' });
+  const doc = dom.window.document;
+  const def = comps.TYPES.timeline;
+  const segs = (node) => Array.from(node.querySelectorAll('.ru-tlx-item')).map((li) => li.style.getPropertyValue('--seg'));
+  const done = (node) => node.querySelectorAll('.ru-tlx-item.is-done').length;
+  const full = comps.renderComponent(doc, { id: 'p1', type: 'timeline', data: def.defaults() }, { courseKey: 'c' });
+  assert.deepEqual(segs(full), ['1', '1', '1', '1', '1']);
+  assert.equal(done(full), 5);
+  const now = comps.renderComponent(doc, { id: 'p2', type: 'timeline', data: Object.assign(def.defaults(), { current: 3 }) }, { courseKey: 'c' });
+  assert.deepEqual(segs(now), ['1', '1', '0.5', '0', '0']);
+  for (const layout of ['roadmap', 'wave', 'vertical']) {
+    const data = Object.assign(def.defaults(), { layout, progress: 'learner' });
+    const node = comps.renderComponent(doc, { id: 'lp' + layout, type: 'timeline', data }, { courseKey: 'c' });
+    doc.body.appendChild(node);
+    assert.equal(done(node), 0, layout + ': starts empty');
+    assert.equal(node.querySelector('.ru-tlx').style.getPropertyValue('--wave-off'), '1.0000');
+    const btns = node.querySelectorAll('.ru-tlx-btn');
+    btns[2].click();
+    assert.equal(done(node), 3, layout + ': filled up to the point opened');
+    assert.deepEqual(segs(node), ['1', '1', '0.5', '0', '0']);
+    btns[0].click();
+    assert.equal(done(node), 3, 'opening an earlier point never moves it back');
+    // Coming back later: the line is where the learner left it.
+    const again = comps.renderComponent(doc, { id: 'lp' + layout, type: 'timeline', data }, { courseKey: 'c' });
+    assert.equal(done(again), 3, layout + ': remembered');
+  }
+});

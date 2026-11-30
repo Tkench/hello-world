@@ -1347,6 +1347,7 @@
     function markEditing(id) {
       viewLayer.querySelectorAll('.bv').forEach((el) => el.classList.toggle('bv-editing', el.getAttribute('data-riseup-view') === id));
     }
+    panel.closeEditor = () => { if (drawerId) closeDrawer(); };
     panel.isEditing = (id) => drawerId === id;
     panel.renderDrawer = () => { if (drawerId) renderDrawer(); };
 
@@ -1530,6 +1531,19 @@
       if (!(opts && opts.keepTarget)) insertTarget = 'end';
     }
     panel.closeLibraryPane = closeLibraryPane;
+
+    // Clicking Rise's Preview tidies RiseUp away: the Edit sidebar, the block list and the panel close.
+    document.addEventListener('click', (e) => {
+      const path = e.composedPath ? e.composedPath() : [];
+      if (path.includes(panel.host)) return;
+      const t = e.target && e.target.closest ? e.target.closest('button, a, [role="button"], [role="menuitem"]') : null;
+      if (!t) return;
+      const label = ((t.getAttribute('aria-label') || '') + ' ' + (t.textContent || '')).replace(/\s+/g, ' ').trim();
+      if (/dropdown/i.test(label) || (!/^preview\b/i.test(label) && !/\bpreview\s*$/i.test(t.getAttribute('aria-label') || ''))) return;
+      if (panel.closeEditor) panel.closeEditor();
+      closeLibraryPane();
+      if (open) { open = false; panel.render(); }
+    }, true);
 
     // ---------- position: launcher is draggable; the panel opens beside it
     const launcher = h('button', { class: 'launcher', type: 'button', 'aria-expanded': 'false', title: 'RiseUp · drag to move' },
