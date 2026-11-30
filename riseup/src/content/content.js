@@ -1145,6 +1145,15 @@
     if (!ed.textContent.includes(marker)) { note('text in the block is still: ' + JSON.stringify(ed.textContent.slice(0, 80))); return ''; }
     note('done: ' + where);
     ed.blur();
+    // Rise leaves its library open after a block is added this way; close it so the new block is in view.
+    const side = document.querySelector(RISE_UI.library);
+    const closeBtn = side && side.querySelector('.blocks-sidebar__close');
+    if (closeBtn && side.getClientRects().length) {
+      closeBtn.click();
+      note('closed the library');
+      await waitFor(() => !document.querySelector(RISE_UI.library) || !document.querySelector(RISE_UI.library).getClientRects().length, 1500);
+    }
+    (blk || ed).scrollIntoView({ block: 'center', behavior: 'smooth' });
     insertTarget = 'end';
     return where;
   }

@@ -56,6 +56,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   const shortcutRow = document.querySelector('.block-shortcut');
   shortcutRow.remove();
   document.querySelector('.blocks-sidebar__close').addEventListener('click', () => { document.getElementById('portal').hidden = true; document.body.appendChild(shortcutRow); });
+  window.openLibrary = () => { document.getElementById('portal').hidden = false; shortcutRow.remove(); };
   document.getElementById('lib-text').addEventListener('click', () => { document.getElementById('text-options').hidden = false; });
   document.getElementById('opt-paragraph').addEventListener('click', () => {
     document.getElementById('text-options').hidden = true;
@@ -193,6 +194,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
     const n = await newBlocks.count();
     if (await panel.count()) await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
     if (await drawer.count()) { await drawer.getByRole('button', { name: 'Done' }).click(); await drawer.waitFor({ state: 'detached' }); }
+    await page.evaluate(() => window.openLibrary()); // the author opens Rise's Block library
     await libEntry.click();
     await pane.locator('.lib-card').first().waitFor();
     await pane.locator('.lib-card').filter({ has: page.locator('strong', { hasText: new RegExp('^' + label + '$') }) }).locator('.lib-pick').click();
@@ -200,6 +202,7 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
     await toast.waitFor();
     assert.equal(await newBlocks.count(), n + 1);
     assert.ok(await pane.isHidden());
+    assert.ok(await page.locator('#blocks-sidebar').isHidden(), 'Rise\'s Block library is closed after adding');
     assert.equal(await panel.count(), 0, 'the RiseUp panel doesn\'t pop up');
     await toast.getByRole('button', { name: 'Edit now' }).click();
     await drawer.waitFor();
