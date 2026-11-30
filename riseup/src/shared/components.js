@@ -59,12 +59,27 @@
     return Boolean(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  /** Run fn once el scrolls into view (immediately if IntersectionObserver is missing). */
+  /**
+   * Run fn once el is properly on screen: its top has risen to 65% of the
+   * screen height or higher, or all of it is showing (half of it, for frames
+   * that can't report the screen size). Runs at once if IntersectionObserver
+   * is missing.
+   */
+  const VISIBLE_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
   function onVisible(win, node, fn) {
     if (!win || !win.IntersectionObserver) return fn();
+    let done = false;
     const io = new win.IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); fn(); }
-    }, { threshold: 0.2 });
+      if (done) return;
+      const seen = entries.some((e) => {
+        if (!e.isIntersecting) return false;
+        const root = e.rootBounds;
+        // Frames that can't report the screen size: wait until half the block shows.
+        if (!root || !root.height) return e.intersectionRatio >= 0.5;
+        return e.intersectionRatio >= 0.95 || e.boundingClientRect.top <= root.top + root.height * 0.65;
+      });
+      if (seen) { done = true; io.disconnect(); fn(); }
+    }, { threshold: VISIBLE_STEPS });
     io.observe(node);
   }
 
@@ -200,18 +215,18 @@
         counters.forEach((c) => { c.numEl.textContent = c.fmt(0); });
         onVisible(win, wrap, () => {
           wrap.classList.add('ru-sx-in');
-          const step = layout === 'spotlight' ? 450 : 160;
+          const step = layout === 'spotlight' ? 750 : 380;
           for (const c of counters) {
             win.setTimeout(() => {
               const start = win.performance.now();
-              const dur = 1300;
+              const dur = 2600;
               const tick = (t) => {
                 const p = Math.min(1, (t - start) / dur);
                 c.numEl.textContent = c.fmt(c.num * (1 - Math.pow(1 - p, 3)));
                 if (p < 1) win.requestAnimationFrame(tick);
               };
               win.requestAnimationFrame(tick);
-            }, 150 + c.i * step);
+            }, 300 + c.i * step);
           }
         });
       }
@@ -1162,18 +1177,18 @@
 @media (max-width: 560px) { .ru-c .ru-sx-spotlight .ru-stat:nth-child(odd)::before { display: none; } .ru-c .ru-sx-spotlight .ru-stat-value { font-size: 2.6em; } .ru-c .ru-sx-spotlight .ru-stat { padding: .4em .6em 1em; } }
 
 /* Statistics: animation when learners scroll to it */
-.ru-c .ru-sx-anim .ru-sx-kicker, .ru-c .ru-sx-anim .ru-sx-title, .ru-c .ru-sx-anim .ru-sx-foot { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
-.ru-c .ru-sx-anim .ru-sx-title { transition-delay: .08s; }
-.ru-c .ru-sx-anim .ru-sx-foot { transition-delay: .9s; }
-.ru-c .ru-sx-anim .ru-sx-dots { opacity: 0; transition: opacity 1.2s ease .2s; }
+.ru-c .ru-sx-anim .ru-sx-kicker, .ru-c .ru-sx-anim .ru-sx-title, .ru-c .ru-sx-anim .ru-sx-foot { opacity: 0; transform: translateY(18px); transition: opacity 1s ease, transform 1.1s cubic-bezier(.2,.8,.2,1); }
+.ru-c .ru-sx-anim .ru-sx-title { transition-delay: .18s; }
+.ru-c .ru-sx-anim .ru-sx-foot { transition-delay: 2.4s; }
+.ru-c .ru-sx-anim .ru-sx-dots { opacity: 0; transition: opacity 2s ease .3s; }
 .ru-c .ru-sx-anim.ru-sx-in .ru-sx-kicker, .ru-c .ru-sx-anim.ru-sx-in .ru-sx-title, .ru-c .ru-sx-anim.ru-sx-in .ru-sx-foot { opacity: 1; transform: none; }
 .ru-c .ru-sx-anim.ru-sx-in .ru-sx-dots { opacity: .55; }
-.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-value { opacity: 0; transform: translateY(.45em); transition: opacity .5s ease, transform .7s cubic-bezier(.34,1.56,.64,1); transition-delay: calc(.15s + var(--i) * .16s); }
-.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(.6em); transition: opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.35s + var(--i) * .16s); }
-.ru-c .ru-sx-strip.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform .7s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.1s + var(--i) * .16s); }
-.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-value { opacity: 0; transform: scale(.4); transition: opacity .25s ease, transform .55s cubic-bezier(.34,1.7,.64,1); transition-delay: calc(.15s + var(--i) * .45s); }
-.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(22px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.95s + var(--i) * .45s); }
-.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform .6s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.2s + var(--i) * .15s); }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-value { opacity: 0; transform: translateY(.5em); transition: opacity .9s ease, transform 1.2s cubic-bezier(.34,1.45,.64,1); transition-delay: calc(.3s + var(--i) * .38s); }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(.7em); transition: opacity .9s ease, transform 1s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.75s + var(--i) * .38s); }
+.ru-c .ru-sx-strip.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform 1.2s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.2s + var(--i) * .38s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-value { opacity: 0; transform: scale(.4); transition: opacity .5s ease, transform 1s cubic-bezier(.34,1.6,.64,1); transition-delay: calc(.3s + var(--i) * .75s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat-label { opacity: 0; transform: translateY(22px); transition: opacity 1s ease, transform 1s cubic-bezier(.2,.8,.2,1); transition-delay: calc(1.4s + var(--i) * .75s); }
+.ru-c .ru-sx-spotlight.ru-sx-anim .ru-stat + .ru-stat::before { transform: scaleY(0); transition: transform 1.1s cubic-bezier(.2,.8,.2,1); transition-delay: calc(.4s + var(--i) * .35s); }
 .ru-c .ru-sx-anim.ru-sx-in .ru-stat-value, .ru-c .ru-sx-anim.ru-sx-in .ru-stat-label { opacity: 1; transform: none; }
 .ru-c .ru-sx-anim.ru-sx-in .ru-stat + .ru-stat::before { transform: none; }
 
