@@ -1,0 +1,60 @@
+# RiseUp – handoff for a new session
+
+Paste the "Prompt" section into a new chat. The rest of this file is the detail it points to.
+
+## Prompt
+
+I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Rise 360 that adds designed and interactive blocks, styling, navigation and publishing tools: my own product, similar in spirit to the "Mighty" extension but with its own name, code and branding (never copy or reverse-engineer Mighty's code). Branding follows my company's guidelines: dark grey #2B2B2B / #393939, light #F5F5F5, white, Poppins regular and bold, and a red-to-orange gradient (#F04F4D → #FFA34A, 45°) used only for small highlights.
+
+The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
+
+Current version is 0.16.0. Working in real Rise:
+- "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
+- In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
+
+I'm not a developer, so explain things in plain language, keep the extension safe (it must never stop a course opening), and after each change: run the tests, bump the version, update the README, build the zip, commit and push, and send me the zip.
+
+Next I'd like to: [write what you want next]
+
+## How it works (short)
+
+- Content scripts run on `https://rise.articulate.com/*` (all frames). Load order is in `manifest.json`.
+- Blocks are stored per course in `chrome.storage.local` (`riseup:course:<courseId>`). Each block in the lesson is a Rise text block containing a code like `[[RiseUp: flipcards ab12cd]]`; Rise saves that text with the course.
+- **Editor**: RiseUp never changes Rise's elements, apart from its one entry in the Block library list and typing the code into a new text block. Everything else is drawn in RiseUp's own shadow-root layers (`riseup-panel` element) plus injected style tags:
+  - library list pane (`.lib`), block views over text blocks (`.bv`, sized via an injected style rule per `data-block-id`), Edit sidebar (`.drawer`), toasts, chips for unknown codes.
+- **Preview / published course**: `src/runtime/riseup-runtime.js` replaces codes with the real blocks; it has a safety brake. The top frame only changes pages whose path is `/preview`, `/share` or `/review`, and never editable pages.
+- **Publishing**: the tools page (`src/tools/`) patches an exported SCORM/xAPI/Web zip, adding a `riseup/` folder next to the course's index.html.
+
+## Key files
+
+- `src/content/content.js`: everything in the Rise editor. Sections: Rise editor integration (`RISE_UI` selectors, `ensureLibraryEntry`, `paragraphOption`, `insertIntoLesson` with its step log for the Copy details report), `buildPanel` (dark panel tabs, library pane, toasts, Edit sidebar `renderDrawer`/`panel.openBlock`, block views `panel.chips`/`positionViews`).
+- `src/content/panel-css.js`: all styles for those layers.
+- `src/shared/components*.js`, `course.js`, `nav.js`, `widget.js`: block types (`RU.TYPES`, each with label, kind, description, fields, defaults, render).
+- `src/shared/css.js`, `config.js`, `package.js`: styles, config defaults/migration, zip patching.
+- `test/unit.test.js` (node:test + jsdom), `test/e2e.js` (Playwright with a stand-in Rise editor that mimics the real one), `test/e2e-safety.js`.
+
+## Real Rise details learned so far
+
+- Block library: `#portal #blocks-sidebar`, list `.block-wizard__list > li.block-wizard__item > button.block-wizard__link`; close button `.blocks-sidebar__close`. Rise remembers the last open category (it may already be Text).
+- Rise's Text options are not inside the category list; RiseUp looks for a visible "Paragraph" option anywhere outside the lesson.
+- Lesson blocks: `.blocks-renderer__item[data-block-id]` (virtualized: `data-virtualized="mounted"`); text editors are TipTap `.tiptap.ProseMirror[contenteditable=true]`. Each text block's toolbar also says "Paragraph" (excluded).
+- The quick-add row (`.block-shortcut__block[aria-label="Text"]`) isn't on the page while the library is open in a longer lesson; RiseUp scrolls to the end and closes the library to get it.
+- If an insert fails, the toast's **Copy details** button gives a step-by-step report; that's the best way to diagnose real-Rise problems.
+
+## Routine
+
+```bash
+cd riseup
+npm test                                   # unit tests
+NODE_PATH=$(npm root -g) npm run test:e2e   # browser test (Playwright is pre-installed)
+NODE_PATH=$(npm root -g) npm run test:safety
+npm run package                            # builds riseup.zip
+```
+
+Bump `version` in `manifest.json`, update `README.md`, commit, `git push -u origin claude/keen-fermat-30jbif`, and send the zip. The user updates by unzipping over their riseup folder, reloading the extension in chrome://extensions or edge://extensions, and refreshing the Rise tab.
+
+## Open items
+
+- The user is deciding which features go into a smaller proof-of-concept version; don't trim anything until they say.
+- Placement of blocks: inserts land where the library was opened when Rise's Paragraph option is found, otherwise at the end of the lesson.
+- Not yet checked in real Rise: how the Edit button and sidebar sit alongside Rise's own block controls; the published-course selectors in `css.js` and `nav.js`. A published Web export zip would help verify them.
