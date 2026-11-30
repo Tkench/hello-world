@@ -32,7 +32,32 @@ ${markers.map((m, i) => `<section class="block-wrapper${i === 1 ? ' dark' : ''}"
 <section class="block-wrapper" data-block-id="b2"><a class="blocks-button__button brand--background" href="#">Continue</a>
 <p><a href="#x">Read the policy</a></p></section>
 <section class="block-wrapper" data-block-id="b3"><p>More content below.</p></section>
-</div></main></body></html>`;
+</div></main>${editable ? RISE_EDITOR_UI : ''}</body></html>`;
+
+// Rise's Block library and quick-add row, as captured from a real Rise editor page.
+const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__inner"><button aria-label="Text" class="block-shortcut__block" type="button">T</button></div></div>
+<div id="portal"><div class="blocks-sidebar blocks-sidebar--open" id="blocks-sidebar"><div class="blocks-sidebar__container blocks-sidebar__container--library">
+<h2 class="blocks-sidebar__heading">Block library</h2><ul class="block-wizard__list" role="list">
+<li class="block-wizard__item" role="listitem"><button class="block-wizard__link" type="button"><div class="block-wizard__icon"></div>Magic text import</button></li>
+<li class="block-wizard__item" role="listitem"><button class="block-wizard__link" id="lib-text" type="button"><div class="block-wizard__icon"></div>Text</button></li>
+</ul><div id="text-options" hidden><button type="button" id="opt-paragraph">Paragraph</button></div></div></div></div>
+<script>
+  let n = 0;
+  function newBlock() {
+    const sec = document.createElement('section');
+    sec.className = 'block-wrapper blocks-renderer__item';
+    sec.dataset.blockId = 'new' + (++n);
+    sec.innerHTML = '<div contenteditable="true"><p><br></p></div>';
+    return sec;
+  }
+  document.querySelector('.block-shortcut__block').addEventListener('click', () => document.querySelector('.blocks-lesson').appendChild(newBlock()));
+  document.getElementById('lib-text').addEventListener('click', () => { document.getElementById('text-options').hidden = false; });
+  document.getElementById('opt-paragraph').addEventListener('click', () => {
+    document.getElementById('text-options').hidden = true;
+    const b1 = document.querySelector('[data-block-id="b1"]');
+    b1.parentNode.insertBefore(newBlock(), b1.nextSibling);
+  });
+</script>`;
 
 (async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'riseup-e2e-'));
@@ -143,6 +168,30 @@ ${markers.map((m, i) => `<section class="block-wrapper${i === 1 ? ' dark' : ''}"
   const sortCode = (await panel.locator('.code-box code').textContent()).trim();
   await panel.getByRole('button', { name: '← All blocks' }).click();
   assert.equal(await panel.locator('.item').count(), 3);
+
+  // "RiseUp blocks" sits at the top of Rise's Block library and opens the gallery.
+  const libEntry = page.locator('#blocks-sidebar .riseup-lib-item button');
+  await libEntry.waitFor();
+  assert.equal(await page.locator('#blocks-sidebar .block-wizard__item').first().textContent(), 'RiseUp blocks');
+  await shot(page, '5a-library');
+  await panel.locator('.head').getByRole('button', { name: 'Close' }).click(); // as a user would, before using the library
+  await libEntry.click();
+  await panel.waitFor();
+  await panel.locator('.tile').first().waitFor();
+  // Insert from the library: goes where the library was opened (after block 1).
+  await panel.locator('.item .grow', { hasText: 'Flip cards' }).click();
+  await panel.getByRole('button', { name: 'Insert into lesson' }).click();
+  await panel.locator('.status.ok', { hasText: 'Added where you opened the Block library' }).waitFor();
+  assert.equal(await page.$eval('[data-block-id="b1"] + [data-block-id^="new"]', (el) => el.textContent.trim()), flipCode);
+  // Insert without the library: goes at the end of the lesson.
+  await panel.getByRole('button', { name: '← All blocks' }).click();
+  await panel.locator('.item .grow', { hasText: 'Stat row' }).click();
+  await page.evaluate(() => document.getElementById('portal').remove()); // library closed
+  await panel.getByRole('button', { name: 'Insert into lesson' }).click();
+  await panel.locator('.status.ok', { hasText: 'Added at the end of the lesson' }).waitFor();
+  assert.equal(await page.$eval('.blocks-lesson > [data-block-id^="new"]:last-child', (el) => el.textContent.trim()), statCode);
+  await host.locator('.chip', { hasText: 'Stat row' }).waitFor();
+  await panel.getByRole('button', { name: '← All blocks' }).click();
 
   // "Paste" the codes into the lesson; chips appear beside them in the editor.
   markers = [flipCode, statCode, '[[RiseUp: hero zzzzzz]]', sortCode];

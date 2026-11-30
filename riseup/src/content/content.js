@@ -225,6 +225,11 @@
   }
 
   let markTimer = null;
+  let libFrame = 0;
+  const libObserver = new MutationObserver(() => {
+    if (libFrame) return;
+    libFrame = requestAnimationFrame(() => { libFrame = 0; ensureLibraryEntry(); });
+  });
   const observer = new MutationObserver((records) => {
     if (records.every((r) => panel.host && panel.host.contains(r.target))) return;
     if (runtime) {
@@ -686,7 +691,16 @@
       h('button', { class: 'link back', type: 'button', onclick: () => { editingId = null; panel.render(); } }, '← All blocks'),
       h('div', { class: 'code-box' },
         h('code', null, marker),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => copyText(marker, 'Code copied. In Rise, add a Text block and paste it in.') }, svg('copy'), 'Copy code')),
+        h('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          panel.status('Adding the block to the lesson\u2026');
+          const where = await insertIntoLesson(marker);
+          b.disabled = false;
+          if (where) panel.status(where === 'here' ? 'Added where you opened the Block library.' : 'Added at the end of the lesson. Move it with Rise\u2019s Manage Blocks if needed.', 'ok');
+          else { await copyText(marker, ''); panel.status('Couldn\u2019t add it automatically, so the code is copied. Add a Text block in Rise and paste it in.', 'error'); }
+        } }, 'Insert into lesson'),
+        h('button', { class: 'btn', type: 'button', title: 'Copy code', 'aria-label': 'Copy code', onclick: () => copyText(marker, 'Code copied. In Rise, add a Text block and paste it in.') }, svg('copy'))),
       h('p', { class: 'howto' }, 'Paste the code into its own Rise text block. Preview and the published course show the ' + def.label.toLowerCase() + ' in its place.'),
       previewBox,
       field('Block name', h('input', { type: 'text', value: comp.name || '', placeholder: def.label, oninput: (e) => { comp.name = e.target.value; saveConfig({ silent: true }); } })),
@@ -951,6 +965,103 @@
     ];
   }
 
+  // ================================================================ Rise editor integration
+  /*
+   * Rise's editor, as captured from a real Rise page (Nov 2026):
+   *  - the Block library is a list in #portal: #blocks-sidebar .block-wizard__list,
+   *    each entry li.block-wizard__item > button.block-wizard__link
+   *  - each lesson ends with a quick-add row: .block-shortcut__block[aria-label="Text"]
+   *  - text blocks are TipTap/ProseMirror editors inside .blocks-renderer__item
+   * RiseUp only ever adds one entry to the library list and types into new
+   * text blocks through Rise's own editing. It never changes Rise's elements.
+   */
+  const RISE_UI = {
+    libraryList: '#blocks-sidebar .block-wizard__list',
+    library: '#blocks-sidebar',
+    textShortcut: '.block-shortcut__block[aria-label="Text"]',
+    editors: '.blocks-renderer__item [contenteditable="true"]',
+  };
+  const LIB_ITEM_CLASS = 'riseup-lib-item';
+  let libAdds = [];
+  let libStopped = false;
+
+  /** Put "RiseUp blocks" at the top of Rise's Block library whenever it's open. */
+  function ensureLibraryEntry() {
+    if (!IS_TOP || libStopped || !state.settings.enabled) return;
+    const list = document.querySelector(RISE_UI.libraryList);
+    if (!list || list.querySelector('.' + LIB_ITEM_CLASS)) return;
+    // Safety brake: if Rise keeps removing the entry, stop adding it.
+    const now = Date.now();
+    libAdds = libAdds.filter((t) => now - t < 10000);
+    libAdds.push(now);
+    if (libAdds.length > 15) { libStopped = true; return; }
+    const icon = document.createElement('div');
+    icon.className = 'block-wizard__icon';
+    icon.innerHTML = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><defs><linearGradient id="riseup-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f04f4d"/><stop offset="1" stop-color="#ffa34a"/></linearGradient></defs><rect width="20" height="20" rx="5" fill="url(#riseup-g)"/><path d="M5.5 11.5 10 7l4.5 4.5M7 14.5h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'block-wizard__link';
+    btn.append(icon, document.createTextNode('RiseUp blocks'));
+    btn.addEventListener('click', () => { insertTarget = 'library'; if (panel.openGallery) panel.openGallery(); });
+    const li = document.createElement('li');
+    li.className = 'block-wizard__item ' + LIB_ITEM_CLASS;
+    li.setAttribute('role', 'listitem');
+    li.setAttribute('data-riseup-ignore', '');
+    li.appendChild(btn);
+    list.insertBefore(li, list.firstChild);
+  }
+
+  let insertTarget = 'end'; // 'library' when RiseUp was opened from the Block library
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(60); }
+    return null;
+  }
+
+  /**
+   * Add a Rise text block and type a RiseUp code into it, through Rise's own
+   * editing so Rise saves it. Returns where it went, or '' if it couldn't.
+   */
+  async function insertIntoLesson(marker) {
+    const editors = () => Array.from(document.querySelectorAll(RISE_UI.editors));
+    const before = new Set(editors());
+    const fresh = () => editors().find((e) => !before.has(e));
+    let where = '';
+    // 1. Where the library was opened: its Text entry, then a plain paragraph if it offers a choice.
+    const lib = insertTarget === 'library' && document.querySelector(RISE_UI.libraryList);
+    if (lib) {
+      const textLink = Array.from(lib.querySelectorAll('.block-wizard__link')).find((b) => b.textContent.trim() === 'Text' && !b.closest('.' + LIB_ITEM_CLASS));
+      if (textLink) {
+        textLink.click();
+        const next = await waitFor(() => fresh() || Array.from(document.querySelectorAll(RISE_UI.library + ' button')).find((b) => /^paragraph$/i.test(b.textContent.trim()) || /^paragraph$/i.test(b.getAttribute('aria-label') || '')), 2000);
+        if (next && next.tagName === 'BUTTON') next.click();
+        if (await waitFor(fresh, 2500)) where = 'here';
+      }
+    }
+    // 2. Otherwise the end of the lesson, with the quick-add Text button.
+    if (!where) {
+      const shortcuts = Array.from(document.querySelectorAll(RISE_UI.textShortcut));
+      const sc = shortcuts[shortcuts.length - 1];
+      if (sc) { sc.click(); if (await waitFor(fresh, 2500)) where = 'end'; }
+    }
+    const ed = fresh();
+    if (!ed) return '';
+    ed.focus();
+    const sel = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(ed);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand('insertText', false, marker);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(120);
+    if (!ed.textContent.includes(marker)) return '';
+    ed.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    insertTarget = 'end';
+    return where;
+  }
+
   // ================================================================ backup
   /** Download every course's RiseUp settings and blocks as one file. */
   async function backupAll() {
@@ -1031,6 +1142,11 @@
       statusMsg = { text, kind: kind || '' };
       const el = shadow.querySelector('.status');
       if (el) { el.textContent = text; el.className = 'status ' + statusMsg.kind; }
+    };
+
+    panel.openGallery = () => {
+      open = true; tab = 'blocks'; editingId = null;
+      panel.render();
     };
 
     panel.openBlock = (id) => {
@@ -1176,7 +1292,12 @@
   async function start() {
     await load();
     if (IS_TOP && state.courseId !== 'default') store.set({ 'riseup:activeCourse': state.courseId });
-    if (IS_TOP) { loadUiFont(); buildPanel(); }
+    if (IS_TOP) {
+      loadUiFont();
+      buildPanel();
+      libObserver.observe(document.body, { childList: true, subtree: true });
+      ensureLibraryEntry();
+    }
     applyAll();
     if (IS_TOP) {
       let lastHref = location.href;
