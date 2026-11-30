@@ -814,6 +814,437 @@
   .ru-c .is-target.ru-lg-target, .ru-c .is-target.ru-lg-zone { animation: none; }
 }
 `;
-  RU.COMPONENT_CSS += LAYOUT_CSS;
+  // ================================================================== Timeline (four layouts)
+  /*
+   * Roadmap, Wave and Steps run across the screen and scroll sideways when
+   * there are more points than fit; Vertical runs down the page. Every point
+   * can be selected to show more information. Everything animates on when
+   * learners scroll to it, unless they ask for reduced motion.
+   */
+  const onVisible = RU._onVisible;
+  const TL_STEP = 0.55; // seconds between points as the timeline animates on
+  const TL_PALETTE = ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#ec4899', '#0ea5e9'];
+  const TL_ICON_PATHS = {
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+    search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
+    people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.9.4 5 2.8 5 5.8"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    rocket: '<path d="M12 15l-3-3c1.5-4.5 4.5-8 10-9-1 5.5-4.5 8.5-9 10z"/><path d="M9 12l-4 1 2-4h3M12 15l-1 4 4-2v-3M6 18c-1 1-1.5 2.5-1.5 2.5S6 20 7 19"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+    book: '<path d="M4 5c2.5-1 5.5-1 8 1 2.5-2 5.5-2 8-1v14c-2.5-1-5.5-1-8 1-2.5-2-5.5-2-8-1z"/><path d="M12 6v14"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    home: '<path d="M3 11 12 4l9 7M5 10v10h14V10"/>',
+  };
+  const TL_ICON_OPTIONS = [['', 'None'], ['flag', 'Flag'], ['star', 'Star'], ['bulb', 'Light bulb'], ['gear', 'Gear'], ['search', 'Magnifier'], ['check', 'Tick'],
+    ['people', 'People'], ['chart', 'Chart'], ['rocket', 'Rocket'], ['target', 'Target'], ['book', 'Book'], ['calendar', 'Calendar'], ['shield', 'Shield'], ['chat', 'Speech'], ['clock', 'Clock'], ['home', 'Home']];
+  function tlIcon(doc, name) {
+    const paths = TL_ICON_PATHS[name];
+    if (!paths) return null;
+    const span = el(doc, 'span', { class: 'ru-tlx-ico', 'aria-hidden': 'true' });
+    span.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+    return span;
+  }
+
+  TYPES.timeline = {
+    label: 'Timeline', kind: 'template',
+    description: 'Events or steps in order, revealed as the learner scrolls, with more information on each point.',
+    fields: [
+      { key: 'layout', label: 'Layout', type: 'select', options: [['roadmap', 'Roadmap: cards above and below a line'], ['wave', 'Wave: a curved line that draws itself'], ['steps', 'Steps: numbered arrows'], ['vertical', 'Vertical: cards down a centre line']] },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['colourful', 'A different colour for each point'], ['course', 'Course colour']] },
+      { key: 'title', label: 'Heading (optional)', type: 'text' },
+      { key: 'intro', label: 'Introduction (optional)', type: 'text' },
+      { key: 'current', label: 'Show “Now” at point number (0 for none)', type: 'number', min: 0, max: 20 },
+      { key: 'items', label: 'Points', type: 'list', itemLabel: 'Point', min: 2, max: 20, fields: [
+        { key: 'date', label: 'Date or step', type: 'text' },
+        { key: 'title', label: 'Title', type: 'text' },
+        { key: 'text', label: 'More information (shown when selected)', type: 'textarea' },
+        { key: 'icon', label: 'Icon', type: 'select', options: TL_ICON_OPTIONS },
+        { key: 'color', label: 'Colour (optional)', type: 'color' },
+      ] },
+    ],
+    defaults: () => ({ layout: 'roadmap', scheme: 'colourful', title: 'Reporting a hazard', intro: 'Select each point to find out more.', current: 0, items: [
+      { date: 'Step 1', title: 'Spot it', text: 'Notice anything that could cause harm, from trailing cables to blocked fire exits.', icon: 'search', color: '' },
+      { date: 'Step 2', title: 'Make it safe', text: 'If you can do so safely, stop others getting hurt: warn people, cordon off the area or switch equipment off.', icon: 'shield', color: '' },
+      { date: 'Step 3', title: 'Report it', text: 'Log it in the safety app within 24 hours, with a photo if you can.', icon: 'chat', color: '' },
+      { date: 'Step 4', title: 'Review', text: 'The safety team reviews every report within five working days and agrees any action.', icon: 'people', color: '' },
+      { date: 'Step 5', title: 'Improve', text: 'Fixes are shared across every site, so the same thing doesn’t happen again.', icon: 'rocket', color: '' },
+    ] }),
+    render(doc, d, ctx) {
+      const win = doc.defaultView;
+      const layout = ['roadmap', 'wave', 'steps', 'vertical'].includes(d.layout) ? d.layout : 'roadmap';
+      const horizontal = layout !== 'vertical';
+      const still = reducedMotion(win) || Boolean(ctx && ctx.static);
+      const items = (d.items || []).filter((it) => it && (it.title || it.date || it.text));
+      const n = Math.max(items.length, 1);
+      const current = Math.max(0, Math.min(items.length, parseInt(d.current, 10) || 0));
+      const doneCount = current || items.length;
+      const colourful = d.scheme !== 'course';
+      const colours = items.map((it, i) => RU._safeColor(it.color) || (colourful ? TL_PALETTE[i % TL_PALETTE.length] : ''));
+      const id = uid('ru-tlx');
+      const wrap = el(doc, 'section', {
+        class: 'ru-tlx ru-tlx-' + layout + (still ? '' : ' ru-tlx-anim') + (colourful ? ' ru-tlx-colourful' : ''),
+        style: '--n:' + n + ';--fill:' + ((current ? (current - 0.5) / n : 1) * 100).toFixed(2) + '%;--fill-t:' + ((current || n) * TL_STEP).toFixed(2) + 's',
+      });
+      if (d.title || d.intro) wrap.appendChild(el(doc, 'header', { class: 'ru-tlx-head' }, [
+        d.title ? el(doc, 'h3', { class: 'ru-title', text: d.title }) : null,
+        d.intro ? el(doc, 'p', { class: 'ru-tlx-intro', text: d.intro }) : null,
+      ]));
+      const styleFor = (i) => {
+        const c = colours[i];
+        return '--i:' + i + (c ? ';--c:' + c + ';--ci:' + RU.inkFor(c) : '');
+      };
+
+      // ---------- points
+      const buttons = [];
+      const panels = [];
+      const lis = items.map((it, i) => {
+        const done = i < doneCount;
+        const li = el(doc, 'li', { class: 'ru-tlx-item' + (i % 2 ? ' is-odd' : ' is-even') + (done ? ' is-done' : '') + (current && i === current - 1 ? ' is-now' : ''), style: styleFor(i) });
+        const number = String(i + 1).padStart(2, '0');
+        const node = el(doc, 'span', { class: 'ru-tlx-node', 'aria-hidden': 'true' }, [
+          layout === 'vertical' ? (tlIcon(doc, it.icon) || el(doc, 'span', { class: 'ru-tlx-num', text: String(i + 1) })) : null,
+          current && i === current - 1 ? el(doc, 'span', { class: 'ru-tlx-now', text: 'Now' }) : null,
+        ]);
+        const date = it.date ? el(doc, 'span', { class: 'ru-tlx-date', text: it.date }) : null;
+        const title = el(doc, 'span', { class: 'ru-tlx-title', text: it.title || '' });
+        let card;
+        if (layout === 'steps') {
+          card = el(doc, 'span', { class: 'ru-tlx-card' }, [
+            el(doc, 'span', { class: 'ru-tlx-arrow-shape' }, [el(doc, 'span', { class: 'ru-tlx-num', text: number }), tlIcon(doc, it.icon), title]),
+            date,
+          ]);
+        } else if (layout === 'vertical') {
+          card = el(doc, 'span', { class: 'ru-tlx-card' }, [el(doc, 'span', { class: 'ru-tlx-ribbon' }, [title, el(doc, 'span', { class: 'ru-tlx-chev', 'aria-hidden': 'true' })])]);
+        } else {
+          card = el(doc, 'span', { class: 'ru-tlx-card' }, [tlIcon(doc, it.icon), el(doc, 'span', { class: 'ru-tlx-words' }, [date, title])]);
+        }
+        const btn = el(doc, 'button', { type: 'button', class: 'ru-tlx-btn', 'aria-expanded': 'false', 'aria-controls': id + '-more' + (horizontal ? '' : '-' + i) },
+          layout === 'vertical' ? [card] : [card, node]);
+        btn.setAttribute('aria-label', [it.date, it.title].filter(Boolean).join(': ') || 'Point ' + (i + 1));
+        buttons.push(btn);
+        li.appendChild(btn);
+        if (layout === 'vertical') {
+          li.appendChild(node);
+          if (date) li.appendChild(el(doc, 'span', { class: 'ru-tlx-vdate', 'aria-hidden': 'true', text: it.date }));
+          const more = el(doc, 'div', { class: 'ru-tlx-more', id: id + '-more-' + i, role: 'region', 'aria-label': it.title || 'Point ' + (i + 1) },
+            [el(doc, 'div', { class: 'ru-tlx-more-in' }, [date ? el(doc, 'p', { class: 'ru-tlx-date', text: it.date }) : null, ...paras(doc, it.text, 'ru-tlx-text')])]);
+          panels.push(more);
+          li.querySelector('.ru-tlx-card').appendChild(more);
+        }
+        return li;
+      });
+      const list = el(doc, 'ol', { class: 'ru-tlx-items' }, lis);
+
+      // ---------- the line
+      const track = el(doc, 'div', { class: 'ru-tlx-track' });
+      if (layout === 'wave') {
+        const H = 160;
+        const ys = items.map((_, i) => (i % 2 ? 112 : 48));
+        let dpath = 'M0 80 C25 80 25 ' + ys[0] + ' 50 ' + ys[0];
+        for (let i = 1; i < items.length; i++) dpath += ' C' + ((i - 1) * 100 + 100) + ' ' + ys[i - 1] + ' ' + (i * 100) + ' ' + ys[i] + ' ' + (i * 100 + 50) + ' ' + ys[i];
+        const lastX = (items.length - 1) * 100 + 50;
+        dpath += ' C' + (lastX + 25) + ' ' + ys[ys.length - 1] + ' ' + (lastX + 25) + ' 80 ' + (n * 100) + ' 80';
+        const stops = (colourful ? colours : ['', '']).map((c, i, a) => '<stop offset="' + (a.length > 1 ? i / (a.length - 1) : 0) + '" style="stop-color:' + (c || 'var(--ru-accent)') + '"/>').join('');
+        const svgWrap = el(doc, 'div', { class: 'ru-tlx-wave', 'aria-hidden': 'true' });
+        svgWrap.innerHTML = '<svg viewBox="0 0 ' + (n * 100) + ' ' + H + '" preserveAspectRatio="none" width="100%" height="' + H + '">' +
+          '<defs><linearGradient id="' + id + '-g" x1="0" x2="1" y1="0" y2="0">' + stops + '</linearGradient></defs>' +
+          '<path class="ru-tlx-wave-bg" d="' + dpath + '" fill="none" vector-effect="non-scaling-stroke"/>' +
+          '<path class="ru-tlx-wave-fg" d="' + dpath + '" fill="none" stroke="url(#' + id + '-g)" pathLength="1" vector-effect="non-scaling-stroke"/></svg>';
+        track.appendChild(svgWrap);
+      } else if (layout !== 'steps') {
+        const grad = colourful && colours.length > 1 ? 'linear-gradient(' + (horizontal ? '90deg' : '180deg') + ',' + colours.join(',') + ')' : '';
+        track.appendChild(el(doc, 'div', { class: 'ru-tlx-line', 'aria-hidden': 'true' }, [el(doc, 'div', { class: 'ru-tlx-fill', style: grad ? 'background:' + grad : '' })]));
+      }
+      track.appendChild(list);
+
+      // ---------- frame, sideways scrolling and the information panel
+      const scroller = el(doc, 'div', { class: 'ru-tlx-scroller' }, [track]);
+      const frame = el(doc, 'div', { class: 'ru-tlx-frame' }, [scroller]);
+      wrap.appendChild(frame);
+      let prev = null;
+      let next = null;
+      let panel = null;
+      let selected = -1;
+      if (horizontal) {
+        prev = el(doc, 'button', { type: 'button', class: 'ru-tlx-pager ru-tlx-pager-prev', 'aria-label': 'Scroll the timeline back', hidden: true, onclick: () => scroller.scrollBy({ left: -scroller.clientWidth * 0.8, behavior: still ? 'auto' : 'smooth' }) }, '‹');
+        next = el(doc, 'button', { type: 'button', class: 'ru-tlx-pager ru-tlx-pager-next', 'aria-label': 'Scroll the timeline on', hidden: true, onclick: () => scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: still ? 'auto' : 'smooth' }) }, '›');
+        frame.append(prev, next);
+        panel = el(doc, 'div', { class: 'ru-tlx-detail is-hint', id: id + '-more', 'aria-live': 'polite' }, [el(doc, 'p', { class: 'ru-tlx-hint', text: 'Select a point on the timeline to find out more.' })]);
+        wrap.appendChild(panel);
+      }
+      const updatePagers = () => {
+        if (!horizontal) return;
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        prev.hidden = !(max > 4 && scroller.scrollLeft > 4);
+        next.hidden = !(max > 4 && scroller.scrollLeft < max - 4);
+        frame.style.setProperty('--fl', prev.hidden ? '0px' : '36px');
+        frame.style.setProperty('--fr', next.hidden ? '0px' : '36px');
+      };
+      const scrollToItem = (i) => {
+        if (!horizontal || !lis[i]) return;
+        const li = lis[i];
+        const left = li.offsetLeft - (scroller.clientWidth - li.offsetWidth) / 2;
+        if (scroller.scrollTo) scroller.scrollTo({ left: Math.max(0, left), behavior: still ? 'auto' : 'smooth' });
+      };
+      const showPanel = (i) => {
+        const it = items[i];
+        panel.className = 'ru-tlx-detail';
+        panel.setAttribute('style', styleFor(i));
+        panel.replaceChildren(el(doc, 'div', { class: 'ru-tlx-detail-in' }, [
+          el(doc, 'div', { class: 'ru-tlx-detail-head' }, [
+            tlIcon(doc, it.icon) || el(doc, 'span', { class: 'ru-tlx-ico ru-tlx-ico-num', 'aria-hidden': 'true', text: String(i + 1) }),
+            el(doc, 'div', null, [it.date ? el(doc, 'p', { class: 'ru-tlx-date', text: it.date }) : null, el(doc, 'h4', { class: 'ru-tlx-detail-title', text: it.title || '' })]),
+          ]),
+          ...paras(doc, it.text, 'ru-tlx-text'),
+          el(doc, 'div', { class: 'ru-tlx-detail-nav' }, [
+            el(doc, 'button', { type: 'button', class: 'ru-btn ru-btn-ghost', text: '‹ Previous', disabled: i === 0, onclick: () => select(i - 1, true) }),
+            el(doc, 'span', { class: 'ru-tlx-count', text: (i + 1) + ' of ' + items.length }),
+            el(doc, 'button', { type: 'button', class: 'ru-btn ru-btn-ghost', text: 'Next ›', disabled: i === items.length - 1, onclick: () => select(i + 1, true) }),
+          ]),
+        ]));
+      };
+      function select(i, focus) {
+        if (i < 0 || i >= items.length) return;
+        if (horizontal) {
+          selected = i;
+          buttons.forEach((b, j) => { b.setAttribute('aria-expanded', String(j === i)); lis[j].classList.toggle('is-selected', j === i); });
+          showPanel(i);
+          scrollToItem(i);
+          if (focus) buttons[i].focus({ preventScroll: true });
+        } else {
+          const open = buttons[i].getAttribute('aria-expanded') !== 'true';
+          buttons[i].setAttribute('aria-expanded', String(open));
+          lis[i].classList.toggle('is-selected', open);
+        }
+      }
+      buttons.forEach((b, i) => {
+        b.addEventListener('click', () => select(i, false));
+        if (horizontal) b.addEventListener('keydown', (e) => {
+          const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: items.length - 1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          select(Math.max(0, Math.min(items.length - 1, to)), true);
+        });
+      });
+      if (horizontal) {
+        scroller.addEventListener('scroll', updatePagers, { passive: true });
+        if (win && win.ResizeObserver) new win.ResizeObserver(updatePagers).observe(scroller);
+        else if (win) win.addEventListener('resize', updatePagers);
+        if (win) win.requestAnimationFrame(updatePagers);
+      }
+
+      // ---------- animating on
+      if (!still) {
+        if (horizontal) {
+          onVisible(win, wrap, () => {
+            wrap.classList.add('ru-tlx-in');
+            // Long timelines scroll sideways as they build, unless the learner takes over.
+            const max = scroller.scrollWidth - scroller.clientWidth;
+            if (max <= 4) return;
+            let stop = false;
+            scroller.style.scrollSnapType = 'none'; // snapping would fight the steady scroll
+            const halt = () => { stop = true; scroller.style.scrollSnapType = ''; };
+            ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((t) => scroller.addEventListener(t, halt, { once: true, passive: true }));
+            const frac = current ? (current - 0.5) / n : 1;
+            const total = (current || n) * TL_STEP * 1000;
+            const t0 = win.performance.now();
+            const tick = (t) => {
+              if (stop) return;
+              const p = Math.min(1, (t - t0) / total);
+              // Keep the point being drawn about three-quarters of the way across.
+              scroller.scrollLeft = Math.max(0, (p * frac * track.offsetWidth) - scroller.clientWidth * 0.75);
+              if (p < 1) win.requestAnimationFrame(tick); else scroller.style.scrollSnapType = '';
+            };
+            win.requestAnimationFrame(tick);
+          });
+        } else {
+          wrap.classList.add('ru-tlx-in');
+          lis.forEach((li) => onVisible(win, li, () => li.classList.add('is-in')));
+          // The centre line fills as learners scroll down past the points.
+          let frameReq = 0;
+          let wasConnected = false;
+          const fill = () => {
+            frameReq = 0;
+            if (!wrap.isConnected) { if (wasConnected) doc.removeEventListener('scroll', onScroll, true); return; }
+            wasConnected = true;
+            const r = list.getBoundingClientRect();
+            const p = r.height ? Math.max(0, Math.min(1, (win.innerHeight * 0.65 - r.top) / r.height)) : 1;
+            wrap.style.setProperty('--vfill', (p * 100).toFixed(1) + '%');
+          };
+          const onScroll = () => { if (!frameReq) frameReq = win.requestAnimationFrame(fill); };
+          doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
+          if (win) { win.addEventListener('resize', onScroll); win.requestAnimationFrame(fill); }
+        }
+      }
+      return wrap;
+    },
+  };
+
+  const TIMELINE_CSS = `
+/* ===== Timeline (roadmap, wave, steps, vertical) ===== */
+.ru-c .ru-tlx { --c: var(--ru-accent); --ci: var(--ru-accent-ink, #fff); --tl-step: .55s; position: relative; }
+.ru-c .ru-tlx-item, .ru-c .ru-tlx-detail { --c: var(--ru-accent); --ci: var(--ru-accent-ink, #fff); }
+.ru-c .ru-tlx-head { margin: 0 0 1.4em; }
+.ru-c .ru-tlx-head .ru-title { margin: 0 0 .25em; }
+.ru-c .ru-tlx-intro { margin: 0; color: var(--ru-muted); }
+.ru-c .ru-tlx-frame { position: relative; }
+.ru-c .ru-tlx-scroller { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scroll-snap-type: x proximity; padding: 4px 2px 10px; -webkit-overflow-scrolling: touch; }
+.ru-c .ru-tlx-vertical .ru-tlx-scroller { overflow: visible; padding: 0; }
+.ru-c .ru-tlx-track { position: relative; }
+.ru-c .ru-tlx-roadmap .ru-tlx-track, .ru-c .ru-tlx-wave .ru-tlx-track, .ru-c .ru-tlx-steps .ru-tlx-track { width: max(100%, calc(var(--n) * var(--w, 170px))); }
+.ru-c .ru-tlx-items { list-style: none; margin: 0; padding: 0; }
+.ru-c .ru-tlx-roadmap .ru-tlx-items, .ru-c .ru-tlx-wave .ru-tlx-items, .ru-c .ru-tlx-steps .ru-tlx-items { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+.ru-c .ru-tlx-item { position: relative; min-width: 0; scroll-snap-align: center; }
+.ru-c .ru-tlx-btn { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ru-c .ru-tlx-btn:focus-visible { outline: none; }
+.ru-c .ru-tlx-btn:focus-visible .ru-tlx-card { outline: 3px solid var(--c); outline-offset: 3px; }
+.ru-c .ru-tlx-date { display: block; font-size: .72em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+.ru-c .ru-tlx-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--ru-heading-font, inherit); font-weight: 700; line-height: 1.25; color: var(--ru-ink); }
+.ru-c .ru-tlx-ico { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
+.ru-c .ru-tlx-ico svg { width: 18px; height: 18px; }
+.ru-c .ru-tlx-now { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 800; line-height: 1.5; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; box-shadow: 0 4px 10px rgba(239,68,68,.35); }
+.ru-c .ru-tlx-pager { position: absolute; top: calc(50% - 20px); z-index: 3; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ru-line); background: var(--ru-card); color: var(--ru-ink); font-size: 24px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.ru-c .ru-tlx-pager-prev { left: -6px; }
+.ru-c .ru-tlx-pager-next { right: -6px; }
+.ru-c .ru-tlx-roadmap .ru-tlx-scroller, .ru-c .ru-tlx-wave .ru-tlx-scroller, .ru-c .ru-tlx-steps .ru-tlx-scroller { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); }
+
+/* Information panel (horizontal layouts) */
+.ru-c .ru-tlx-detail { margin-top: 1.1em; border-radius: var(--ru-radius); background: var(--ru-soft); border-left: 4px solid var(--c); }
+.ru-c .ru-tlx-detail.is-hint { border-left-color: var(--ru-line); }
+.ru-c .ru-tlx-hint { margin: 0; padding: 14px 18px; color: var(--ru-muted); font-style: italic; }
+.ru-c .ru-tlx-detail-in { padding: 16px 20px; animation: ru-tlx-pop .4s cubic-bezier(.2,.8,.2,1); }
+.ru-c .ru-tlx-detail-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.ru-c .ru-tlx-detail-head .ru-tlx-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--c); color: var(--ci); }
+.ru-c .ru-tlx-ico-num { font-weight: 800; }
+.ru-c .ru-tlx-detail-title { margin: 0; font-family: var(--ru-heading-font, inherit); font-size: 1.2em; font-weight: 700; line-height: 1.25; color: var(--ru-ink); }
+.ru-c .ru-tlx-text { margin: .4em 0 0; color: var(--ru-ink); }
+.ru-c .ru-tlx-detail-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.ru-c .ru-tlx-detail-nav .ru-btn { padding: 6px 12px; font-size: .9em; }
+.ru-c .ru-tlx-count { color: var(--ru-muted); font-size: .85em; }
+@keyframes ru-tlx-pop { from { opacity: 0; transform: translateY(8px); } }
+
+/* Roadmap */
+.ru-c .ru-tlx-roadmap { --w: 170px; }
+.ru-c .ru-tlx-roadmap .ru-tlx-item { height: 230px; }
+.ru-c .ru-tlx-roadmap .ru-tlx-btn, .ru-c .ru-tlx-wave .ru-tlx-btn { position: absolute; inset: 0; }
+.ru-c .ru-tlx-roadmap .ru-tlx-line { position: absolute; left: 0; right: 0; top: 50%; height: 5px; margin-top: -2.5px; border-radius: 5px; background: var(--ru-line); overflow: hidden; }
+.ru-c .ru-tlx-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--ru-accent); }
+.ru-c .ru-tlx-roadmap .ru-tlx-fill { clip-path: inset(0 calc(100% - var(--fill)) 0 0 round 5px); }
+.ru-c .ru-tlx-roadmap .ru-tlx-node, .ru-c .ru-tlx-wave .ru-tlx-node { position: absolute; left: 50%; z-index: 2; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 4px solid var(--ru-line); background: var(--ru-card); transition: transform .3s ease; }
+.ru-c .ru-tlx-roadmap .ru-tlx-node { top: 50%; margin-top: -11px; }
+.ru-c .ru-tlx-roadmap .is-done .ru-tlx-node, .ru-c .ru-tlx-wave .is-done .ru-tlx-node { border-color: var(--c); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 18%, transparent); }
+.ru-c .ru-tlx-roadmap .is-now .ru-tlx-node, .ru-c .ru-tlx-wave .is-now .ru-tlx-node { background: var(--c); }
+.ru-c .ru-tlx-roadmap .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-card { position: absolute; left: 8px; right: 8px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--ru-card); border: 1.5px solid color-mix(in srgb, var(--c) 28%, var(--ru-line)); box-shadow: 0 6px 18px rgba(0,0,0,.07); text-align: left; transition: border-color .25s, box-shadow .25s, transform .25s; }
+.ru-c .ru-tlx-roadmap .ru-tlx-card::after, .ru-c .ru-tlx-wave .ru-tlx-card::after { content: ""; position: absolute; left: 50%; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--c) 45%, var(--ru-line)); }
+.ru-c .ru-tlx-roadmap .is-even .ru-tlx-card { bottom: calc(50% + 30px); }
+.ru-c .ru-tlx-roadmap .is-even .ru-tlx-card::after { top: 100%; height: 19px; }
+.ru-c .ru-tlx-roadmap .is-odd .ru-tlx-card { top: calc(50% + 30px); }
+.ru-c .ru-tlx-roadmap .is-odd .ru-tlx-card::after { bottom: 100%; height: 19px; }
+.ru-c .ru-tlx-words { min-width: 0; }
+.ru-c .ru-tlx-roadmap .ru-tlx-btn:hover .ru-tlx-card, .ru-c .ru-tlx-roadmap .is-selected .ru-tlx-card, .ru-c .ru-tlx-wave .ru-tlx-btn:hover .ru-tlx-card, .ru-c .ru-tlx-wave .is-selected .ru-tlx-card { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent), 0 10px 24px rgba(0,0,0,.1); }
+.ru-c .ru-tlx-btn:hover .ru-tlx-node, .ru-c .is-selected .ru-tlx-node { transform: scale(1.25); }
+
+/* Wave */
+.ru-c .ru-tlx-wave { --w: 170px; }
+.ru-c .ru-tlx-wave .ru-tlx-item { height: 360px; }
+.ru-c .ru-tlx-wave-bg { stroke: var(--ru-line); stroke-width: 4px; }
+.ru-c .ru-tlx-wave-fg { stroke-width: 4px; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.ru-c .ru-tlx-wave .ru-tlx-wave { position: absolute; left: 0; right: 0; top: 100px; height: 160px; pointer-events: none; }
+.ru-c .ru-tlx-wave .ru-tlx-wave svg { display: block; overflow: visible; }
+.ru-c .ru-tlx-wave .is-even .ru-tlx-node { top: 137px; }
+.ru-c .ru-tlx-wave .is-odd .ru-tlx-node { top: 201px; }
+.ru-c .ru-tlx-wave .is-even .ru-tlx-card { bottom: 260px; }
+.ru-c .ru-tlx-wave .is-even .ru-tlx-card::after { top: 100%; height: 37px; }
+.ru-c .ru-tlx-wave .is-odd .ru-tlx-card { top: 260px; }
+.ru-c .ru-tlx-wave .is-odd .ru-tlx-card::after { bottom: 100%; height: 37px; }
+.ru-c .ru-tlx-wave .ru-tlx-card { border-top: 4px solid var(--c); }
+
+/* Steps */
+.ru-c .ru-tlx-steps { --w: 190px; }
+.ru-c .ru-tlx-steps .ru-tlx-items { gap: 0; }
+.ru-c .ru-tlx-steps .ru-tlx-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; }
+.ru-c .ru-tlx-arrow-shape { position: relative; display: flex; align-items: center; gap: 8px; width: calc(100% + 14px); min-height: 72px; margin-right: -14px; padding: 10px 26px 10px 28px; background: var(--c); color: var(--ci); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 18px 50%); transition: transform .25s, filter .25s; }
+.ru-c .ru-tlx-steps .ru-tlx-item:first-child .ru-tlx-arrow-shape { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%); padding-left: 16px; }
+.ru-c .ru-tlx-steps .ru-tlx-item:last-child .ru-tlx-arrow-shape { width: 100%; margin-right: 0; }
+.ru-c .ru-tlx-steps .ru-tlx-num { font-family: var(--ru-heading-font, inherit); font-size: 1.35em; font-weight: 800; line-height: 1; opacity: .9; }
+.ru-c .ru-tlx-arrow-shape .ru-tlx-ico { width: auto; height: auto; background: none; color: inherit; }
+.ru-c .ru-tlx-steps .ru-tlx-title { color: inherit; font-size: .95em; }
+.ru-c .ru-tlx-steps .ru-tlx-date { padding: 0 6px; text-align: center; }
+.ru-c .ru-tlx-steps .ru-tlx-item:not(.is-done) .ru-tlx-arrow-shape { background: color-mix(in srgb, var(--c) 22%, var(--ru-card)); color: var(--ru-ink); }
+.ru-c .ru-tlx-steps .is-now .ru-tlx-now { bottom: auto; top: -6px; }
+.ru-c .ru-tlx-roadmap .is-even .ru-tlx-now, .ru-c .ru-tlx-wave .is-even .ru-tlx-now { bottom: auto; top: calc(100% + 8px); }
+.ru-c .ru-tlx-steps .ru-tlx-btn:hover .ru-tlx-arrow-shape, .ru-c .ru-tlx-steps .is-selected .ru-tlx-arrow-shape { transform: translateY(-4px); filter: drop-shadow(0 8px 10px rgba(0,0,0,.18)); }
+.ru-c .ru-tlx-steps .is-selected .ru-tlx-date::after { content: ""; display: block; width: 0; height: 0; margin: 6px auto 0; border: 7px solid transparent; border-bottom-color: var(--c); }
+.ru-c .ru-tlx-steps .ru-tlx-node { display: none; }
+.ru-c .ru-tlx-steps .ru-tlx-btn:focus-visible .ru-tlx-card { outline-offset: -2px; }
+
+/* Vertical */
+.ru-c .ru-tlx-vertical .ru-tlx-items { position: relative; }
+.ru-c .ru-tlx-vertical .ru-tlx-line { position: absolute; left: 50%; top: 8px; bottom: 8px; width: 4px; margin-left: -2px; border-radius: 4px; background: var(--ru-line); overflow: hidden; }
+.ru-c .ru-tlx-vertical .ru-tlx-fill { width: 100%; height: 100%; clip-path: inset(0 0 calc(100% - var(--vfill, 100%)) 0); transition: clip-path .25s linear; }
+.ru-c .ru-tlx-vertical .ru-tlx-item { width: 50%; padding: 0 44px 26px 0; }
+.ru-c .ru-tlx-vertical .ru-tlx-item.is-odd { margin-left: 50%; padding: 0 0 26px 44px; }
+.ru-c .ru-tlx-vertical .ru-tlx-node { position: absolute; top: 4px; right: -19px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ru-card); border: 3px solid var(--c); color: var(--c); }
+.ru-c .ru-tlx-vertical .is-odd .ru-tlx-node { right: auto; left: -19px; }
+.ru-c .ru-tlx-vertical .is-done .ru-tlx-node { background: var(--c); color: var(--ci); }
+.ru-c .ru-tlx-vertical .ru-tlx-node .ru-tlx-ico { width: auto; height: auto; background: none; color: inherit; }
+.ru-c .ru-tlx-vertical .ru-tlx-num { font-weight: 800; font-size: .95em; }
+.ru-c .ru-tlx-vdate { position: absolute; top: 12px; left: calc(100% + 32px); font-size: .8em; font-weight: 800; letter-spacing: .06em; color: var(--c); white-space: nowrap; }
+.ru-c .ru-tlx-vertical .is-odd .ru-tlx-vdate { left: auto; right: calc(100% + 32px); }
+.ru-c .ru-tlx-vertical .ru-tlx-card { display: block; border-radius: 12px; background: var(--ru-card); box-shadow: 0 8px 22px rgba(0,0,0,.09); overflow: hidden; text-align: left; transition: box-shadow .25s, transform .25s; }
+.ru-c .ru-tlx-vertical .ru-tlx-btn:hover .ru-tlx-card, .ru-c .ru-tlx-vertical .is-selected .ru-tlx-card { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent), 0 12px 26px rgba(0,0,0,.12); }
+.ru-c .ru-tlx-ribbon { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--c); color: var(--ci); }
+.ru-c .ru-tlx-ribbon .ru-tlx-title { flex: 1; color: inherit; -webkit-line-clamp: 3; }
+.ru-c .ru-tlx-chev { flex: none; width: 9px; height: 9px; border-right: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; transform: rotate(45deg); margin-top: -4px; transition: transform .25s; }
+.ru-c .ru-tlx-vertical .is-selected .ru-tlx-chev { transform: rotate(-135deg); margin-top: 4px; }
+.ru-c .ru-tlx-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s ease; }
+.ru-c .ru-tlx-more > .ru-tlx-more-in { overflow: hidden; padding: 0 16px; }
+.ru-c .ru-tlx-vertical .is-selected .ru-tlx-more { grid-template-rows: 1fr; }
+.ru-c .ru-tlx-vertical .is-selected .ru-tlx-more-in { padding: 4px 16px 14px; }
+.ru-c .ru-tlx-more .ru-tlx-date { display: none; margin-top: .6em; }
+@media (max-width: 640px) {
+  .ru-c .ru-tlx-vertical .ru-tlx-line { left: 19px; }
+  .ru-c .ru-tlx-vertical .ru-tlx-item, .ru-c .ru-tlx-vertical .ru-tlx-item.is-odd { width: auto; margin-left: 0; padding: 0 0 22px 56px; }
+  .ru-c .ru-tlx-vertical .ru-tlx-node, .ru-c .ru-tlx-vertical .is-odd .ru-tlx-node { left: 0; right: auto; }
+  .ru-c .ru-tlx-vdate { display: none; }
+  .ru-c .ru-tlx-more .ru-tlx-date { display: block; }
+}
+
+/* Animating on (horizontal layouts build left to right; vertical points arrive as learners scroll) */
+.ru-c .ru-tlx-roadmap.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-fill { clip-path: inset(0 100% 0 0 round 5px); }
+.ru-c .ru-tlx-roadmap.ru-tlx-anim .ru-tlx-fill { transition: clip-path var(--fill-t) linear .15s; }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-wave-fg { stroke-dashoffset: 1; }
+.ru-c .ru-tlx-anim .ru-tlx-wave-fg { transition: stroke-dashoffset calc(var(--n) * var(--tl-step)) linear .15s; }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-wave-bg { opacity: 0; }
+.ru-c .ru-tlx-anim .ru-tlx-wave-bg { transition: opacity .6s ease; }
+.ru-c .ru-tlx-roadmap.ru-tlx-anim .ru-tlx-item, .ru-c .ru-tlx-wave.ru-tlx-anim .ru-tlx-item, .ru-c .ru-tlx-steps.ru-tlx-anim .ru-tlx-item { --d: calc(.15s + (var(--i) + .5) * var(--tl-step)); }
+.ru-c .ru-tlx-anim .ru-tlx-node { transition: transform .5s cubic-bezier(.34,1.7,.64,1) var(--d, 0s), border-color .4s ease var(--d, 0s), background-color .4s ease var(--d, 0s), box-shadow .4s ease var(--d, 0s), opacity .3s ease var(--d, 0s); }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-node { transform: scale(0); opacity: 0; }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .is-done .ru-tlx-node { border-color: var(--ru-line); box-shadow: none; }
+.ru-c .ru-tlx-roadmap.ru-tlx-anim .ru-tlx-card, .ru-c .ru-tlx-wave.ru-tlx-anim .ru-tlx-card { transition: opacity .6s ease calc(var(--d) + .1s), transform .7s cubic-bezier(.2,.8,.2,1) calc(var(--d) + .1s), border-color .25s, box-shadow .25s; }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .is-even .ru-tlx-card { opacity: 0; transform: translateY(-18px); }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .is-odd .ru-tlx-card { opacity: 0; transform: translateY(18px); }
+.ru-c .ru-tlx-steps.ru-tlx-anim .ru-tlx-card { transition: opacity .5s ease var(--d), transform .7s cubic-bezier(.34,1.3,.64,1) var(--d); }
+.ru-c .ru-tlx-steps.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-card { opacity: 0; transform: translateX(-40px); }
+.ru-c .ru-tlx-anim .ru-tlx-detail { transition: opacity .6s ease calc(var(--n) * var(--tl-step) * .6); }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-detail { opacity: 0; }
+.ru-c .ru-tlx-anim .ru-tlx-head { transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.ru-c .ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-head { opacity: 0; transform: translateY(14px); }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item { transition: opacity .7s ease, transform .8s cubic-bezier(.2,.8,.2,1); }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item:not(.is-in) { opacity: 0; transform: translateX(-36px); }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item.is-odd:not(.is-in) { transform: translateX(36px); }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item .ru-tlx-node { transition: transform .5s cubic-bezier(.34,1.7,.64,1) .25s, opacity .3s ease .25s; }
+.ru-c .ru-tlx-vertical.ru-tlx-anim .ru-tlx-item:not(.is-in) .ru-tlx-node { transform: scale(0); opacity: 0; }
+.ru-c .ru-tlx-vertical.ru-tlx-anim:not(.ru-tlx-in) .ru-tlx-node { transform: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .ru-c .ru-tlx *, .ru-c .ru-tlx-detail-in { transition: none !important; animation: none !important; } }
+`;
+  RU.COMPONENT_CSS += LAYOUT_CSS + TIMELINE_CSS;
   return {};
 });

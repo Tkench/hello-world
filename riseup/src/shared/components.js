@@ -234,35 +234,6 @@
     },
   };
 
-  TYPES.timeline = {
-    label: 'Timeline', kind: 'template',
-    description: 'Events or steps in order, revealed one by one as the learner scrolls.',
-    fields: [
-      { key: 'title', label: 'Heading (optional)', type: 'text' },
-      { key: 'items', label: 'Events', type: 'list', itemLabel: 'Event', min: 1, max: 12, fields: [
-        { key: 'date', label: 'Date or step', type: 'text' },
-        { key: 'title', label: 'Title', type: 'text' },
-        { key: 'text', label: 'Description', type: 'textarea' },
-      ] },
-    ],
-    defaults: () => ({ title: '', items: [
-      { date: 'Step 1', title: 'Spot it', text: 'Notice anything that could cause harm.' },
-      { date: 'Step 2', title: 'Make it safe', text: 'If you can do so safely, stop others getting hurt.' },
-      { date: 'Step 3', title: 'Report it', text: 'Log it in the safety app within 24 hours.' },
-    ] }),
-    render(doc, d) {
-      return el(doc, 'section', { class: 'ru-timeline-wrap' }, [
-        d.title ? el(doc, 'h3', { class: 'ru-title', text: d.title }) : null,
-        el(doc, 'ol', { class: 'ru-timeline' }, (d.items || []).map((it) => el(doc, 'li', { class: 'ru-tl-item ru-reveal' }, [
-          el(doc, 'span', { class: 'ru-tl-dot', 'aria-hidden': 'true' }),
-          it.date ? el(doc, 'p', { class: 'ru-tl-date', text: it.date }) : null,
-          el(doc, 'h4', { class: 'ru-tl-title', text: it.title || '' }),
-          it.text ? el(doc, 'p', { class: 'ru-tl-text', text: it.text }) : null,
-        ]))),
-      ]);
-    },
-  };
-
   TYPES.quote = {
     label: 'Quote card', kind: 'template',
     description: 'A testimonial or expert quote with a name, role and photo.',
@@ -1193,14 +1164,6 @@
 .ru-c .ru-sx-anim.ru-sx-in .ru-stat + .ru-stat::before { transform: none; }
 
 /* Timeline */
-.ru-c .ru-timeline { list-style: none; position: relative; padding-left: 34px; }
-.ru-c .ru-timeline::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: linear-gradient(var(--ru-accent), var(--ru-line)); }
-.ru-c .ru-tl-item { position: relative; padding-bottom: 26px; }
-.ru-c .ru-tl-item:last-child { padding-bottom: 0; }
-.ru-c .ru-tl-dot { position: absolute; left: -34px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: var(--ru-card); border: 4px solid var(--ru-accent); }
-.ru-c .ru-tl-date { font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--ru-accent-text, var(--ru-accent)); }
-.ru-c .ru-tl-title { font-size: 1.15em; font-weight: 700; margin: 2px 0 4px; }
-.ru-c .ru-tl-text { color: var(--ru-muted); }
 
 /* Quote */
 .ru-c .ru-quote { position: relative; padding: 30px 30px 26px 30px; border-radius: var(--ru-radius); background: var(--ru-soft); border-left: 6px solid var(--ru-accent); }

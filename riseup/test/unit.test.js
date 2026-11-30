@@ -1183,3 +1183,42 @@ test('statistics: typed values keep their text and count up from the number; bot
   assert.equal(live.querySelector('.ru-stat-value').textContent, '0.0/5');
   assert.ok(live.querySelector('.ru-sx-anim'));
 });
+
+test('timeline: four layouts; selecting a point shows more information; keyboard moves between points', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-layout.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+  const doc = dom.window.document;
+  const def = comps.TYPES.timeline;
+  for (const layout of ['roadmap', 'wave', 'steps', 'vertical']) {
+    const node = comps.renderComponent(doc, { id: 't' + layout, type: 'timeline', data: Object.assign(def.defaults(), { layout, current: 3 }) }, { static: true });
+    doc.body.appendChild(node);
+    assert.ok(node.querySelector('.ru-tlx-' + layout), layout);
+    assert.equal(node.querySelectorAll('.ru-tlx-item').length, 5);
+    assert.equal(node.querySelectorAll('.ru-tlx-item.is-done').length, 3, 'points up to "Now" are done');
+    assert.equal(node.querySelectorAll('.ru-tlx-now').length, 1);
+    const btns = node.querySelectorAll('.ru-tlx-btn');
+    btns[1].click();
+    assert.equal(btns[1].getAttribute('aria-expanded'), 'true');
+    if (layout === 'vertical') {
+      assert.ok(node.querySelectorAll('.ru-tlx-item')[1].classList.contains('is-selected'));
+      assert.match(node.querySelectorAll('.ru-tlx-more')[1].textContent, /warn people/);
+      btns[1].click();
+      assert.equal(btns[1].getAttribute('aria-expanded'), 'false', 'clicking again closes it');
+    } else {
+      const panel = node.querySelector('.ru-tlx-detail');
+      assert.match(panel.textContent, /Make it safe/);
+      assert.match(panel.textContent, /2 of 5/);
+      btns[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      assert.match(panel.textContent, /Report it/);
+      assert.equal(btns[1].getAttribute('aria-expanded'), 'false');
+      panel.querySelector('.ru-tlx-detail-nav button').click(); // Previous
+      assert.match(panel.textContent, /Make it safe/);
+    }
+    if (layout === 'wave') assert.ok(node.querySelector('.ru-tlx-wave svg path.ru-tlx-wave-fg'));
+  }
+  // Older timelines (title, date, text only) still render.
+  const old = comps.renderComponent(doc, { id: 'old', type: 'timeline', data: { title: 'T', items: [{ date: '1', title: 'A', text: 'a' }, { date: '2', title: 'B', text: 'b' }] } }, { static: true });
+  assert.equal(old.querySelectorAll('.ru-tlx-item').length, 2);
+});
