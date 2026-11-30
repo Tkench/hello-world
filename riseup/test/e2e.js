@@ -176,7 +176,9 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   assert.equal(await pane.locator('.lib-search').count(), 0, 'no search box for a short list');
   await page.waitForTimeout(400); // slide-out finished
   const box = await pane.boundingBox();
-  assert.ok(Math.abs(box.x - 300) < 3 && box.width >= 320, 'slides out from the library\'s edge: ' + JSON.stringify(box));
+  assert.ok(Math.abs(box.x - 300) < 3 && Math.abs(box.width - 300) < 2, 'slides out from the library\'s edge, sized to its pictures: ' + JSON.stringify(box));
+  const pic = await pane.locator('.lib-pic').first().boundingBox();
+  assert.ok(Math.abs(pic.width - 260) < 3, 'pictures about 260px wide: ' + pic.width);
   await shot(page, '5b-library-pane');
   // Esc and other categories close it.
   await page.keyboard.press('Escape');

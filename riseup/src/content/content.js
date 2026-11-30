@@ -1372,6 +1372,7 @@
      * library's right-hand area, like Rise's own categories. It is a layer of
      * RiseUp's drawn over that area; Rise's library is left as it is.
      */
+    const LIB_WIDTH = 300; // 260px pictures plus 20px either side
     let libOpen = false;
     let libEntry = null;
     let paneFrame = 0;
@@ -1388,9 +1389,10 @@
       const l = listBox ? listBox.getBoundingClientRect() : null;
       // Inside the library when it has room beside its list (like Rise's own options);
       // otherwise sliding out from the library's edge.
+      // The menu is just wide enough for its pictures (LIB_WIDTH).
       const listRight = l && l.width ? l.right : s.left + Math.min(260, s.width / 2);
-      if (s.right - listRight >= 320) return { left: listRight, top: s.top, width: Math.min(s.right - listRight, 720), height: s.height, inside: true };
-      const width = Math.min(460, Math.max(320, window.innerWidth * 0.34));
+      if (s.right - listRight >= LIB_WIDTH) return { left: listRight, top: s.top, width: LIB_WIDTH, height: s.height, inside: true };
+      const width = Math.min(LIB_WIDTH, window.innerWidth);
       const left = s.right + width <= window.innerWidth ? s.right : Math.max(0, s.left - width);
       return { left, top: s.top, width, height: s.height, inside: false };
     }
