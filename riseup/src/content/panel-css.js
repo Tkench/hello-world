@@ -213,5 +213,13 @@ details.acc .item { background: var(--bg); }
 .lib-pick:focus-visible { outline: none; }
 .lib-empty { padding: 24px 0; color: #6b6b6b; }
 .lib-note { margin: 0 20px 4px; font-size: 12px; color: #6b6b6b; }
+/* Block views: the real RiseUp block drawn over its text block in the editor */
+.bv { position: fixed; z-index: 2147483600; pointer-events: none; overflow: hidden; visibility: hidden; }
+.bv-stage { position: absolute; top: 0; left: 0; color: #1d2330; font: 16px/1.5 system-ui, sans-serif; }
+.bv-stage .ru-c .ru-bleed { width: auto; margin-left: 0; }
+.bv-edit { position: absolute; top: 8px; right: 8px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: #2b2b2b; color: #fff; font: 700 12px/1 "RiseUp Poppins", Poppins, system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); opacity: .92; }
+.bv-edit:hover { opacity: 1; }
+.bv-edit .mark { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(45deg, #f04f4d, #ffa34a); display: grid; place-items: center; }
+.bv-edit .mark svg { width: 11px; height: 11px; }
 `;
 })(globalThis);

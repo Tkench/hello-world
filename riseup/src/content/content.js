@@ -631,7 +631,7 @@
           h('button', { class: 'grow', type: 'button', onclick: () => { editingId = c.id; panel.render(); } },
             c.name || RU.TYPES[c.type].label, h('span', { class: 'sub' }, RU.TYPES[c.type] ? RU.TYPES[c.type].label + ' · ' + c.id : c.type)),
           h('button', { class: 'icon-btn', type: 'button', title: 'Copy code', 'aria-label': 'Copy code for ' + c.name, onclick: () => copyText(RU.markerFor(c), 'Code copied. Paste it into a Rise text block.') }, svg('copy'))))),
-      ] : h('p', { class: 'lead' }, 'Add designed and interactive blocks to your lessons. Pick one, fill it in, then paste its code into a Rise text block.'),
+      ] : h('p', { class: 'lead' }, 'Add designed and interactive blocks to your lessons. The quickest way is RiseUp blocks in Rise\u2019s Block library; or pick one here and use Insert into lesson.'),
       h('p', { class: 'group-label' }, 'Design templates'),
       h('div', { class: 'gallery' }, entries.filter(([, d]) => d.kind === 'template').map(tile)),
       h('p', { class: 'group-label' }, 'Interactive'),
@@ -701,7 +701,7 @@
           else { await copyText(marker, ''); panel.status('Couldn\u2019t add it automatically, so the code is copied. Add a Text block in Rise and paste it in.', 'error'); }
         } }, 'Insert into lesson'),
         h('button', { class: 'btn', type: 'button', title: 'Copy code', 'aria-label': 'Copy code', onclick: () => copyText(marker, 'Code copied. In Rise, add a Text block and paste it in.') }, svg('copy'))),
-      h('p', { class: 'howto' }, 'Paste the code into its own Rise text block. Preview and the published course show the ' + def.label.toLowerCase() + ' in its place.'),
+      h('p', { class: 'howto' }, 'In Rise\u2019s editor, Preview and the published course this shows as the ' + def.label.toLowerCase() + '. Edits here update it straight away.'),
       previewBox,
       field('Block name', h('input', { type: 'text', value: comp.name || '', placeholder: def.label, oninput: (e) => { comp.name = e.target.value; saveConfig({ silent: true }); } })),
       formFields(def.fields, comp.data, changed),
@@ -1011,6 +1011,21 @@
     list.insertBefore(li, list.firstChild);
   }
 
+  /** Rise's "Paragraph" choice once the library's Text category is open (any clickable element labelled Paragraph). */
+  function paragraphOption() {
+    const side = document.querySelector(RISE_UI.library);
+    if (!side) return null;
+    const isPara = (t) => /^paragraph$/i.test((t || '').replace(/\s+/g, ' ').trim());
+    const clickable = 'button, a, [role="button"], [role="menuitem"], [role="option"], li, [tabindex]';
+    for (const el of side.querySelectorAll(clickable + ', span, div, p, h3, h4, img')) {
+      if (el.closest('.' + LIB_ITEM_CLASS)) continue;
+      if (isPara(el.getAttribute('aria-label')) || isPara(el.getAttribute('alt')) || isPara(el.getAttribute('title')) || (!el.children.length && isPara(el.textContent))) {
+        return el.closest(clickable) || el;
+      }
+    }
+    return null;
+  }
+
   let insertTarget = 'end'; // 'library' when RiseUp was opened from the Block library
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, ms) {
@@ -1034,8 +1049,8 @@
       const textLink = Array.from(lib.querySelectorAll('.block-wizard__link')).find((b) => b.textContent.trim() === 'Text' && !b.closest('.' + LIB_ITEM_CLASS));
       if (textLink) {
         textLink.click();
-        const next = await waitFor(() => fresh() || Array.from(document.querySelectorAll(RISE_UI.library + ' button')).find((b) => /^paragraph$/i.test(b.textContent.trim()) || /^paragraph$/i.test(b.getAttribute('aria-label') || '')), 2000);
-        if (next && next.tagName === 'BUTTON') next.click();
+        const next = await waitFor(() => fresh() || paragraphOption(), 2500);
+        if (next && !next.isContentEditable && next.getAttribute('contenteditable') !== 'true') next.click();
         if (await waitFor(fresh, 2500)) where = 'here';
       }
     }
@@ -1114,7 +1129,8 @@
     const wrap = h('div', { class: 'ru' });
     const chipLayer = h('div', { class: 'ru' });
     const libLayer = h('div', { class: 'lib', hidden: true, role: 'dialog', 'aria-label': 'RiseUp blocks' });
-    shadow.append(style, previewStyle, chipLayer, libLayer, wrap);
+    const viewLayer = h('div', { class: 'ru views' });
+    shadow.append(style, previewStyle, viewLayer, chipLayer, libLayer, wrap);
     document.documentElement.appendChild(host);
     panel.host = host;
 
@@ -1361,7 +1377,118 @@
 
     // ---------- chips beside block codes in the editor
     let chipMarkers = [];
-    panel.chips = (markers) => { chipMarkers = markers; positionChips(); };
+    /*
+     * Block views: in the editor, a RiseUp block's text block shows the real
+     * block instead of its code. RiseUp draws the block in its own layer over
+     * the text block, and a style rule gives the text block the block's height
+     * and hides the code. Rise's elements themselves are never changed.
+     */
+    let views = []; // { comp, ed, blk, el, height }
+    const viewCache = new Map(); // component id -> { key, el, height }
+    const viewStyle = document.createElement('style');
+    viewStyle.setAttribute('data-riseup-ignore', '');
+    viewStyle.id = 'riseup-block-views';
+    const viewEds = new WeakMap(); // Rise text editor -> component id
+
+    function viewFor(m) {
+      const comp = component(m.id);
+      const start = m.range.startContainer;
+      const node = start && (start.nodeType === 1 ? start : start.parentElement);
+      const editor = node && node.closest('[contenteditable="true"]');
+      const blk = editor && editor.closest('[data-block-id]');
+      if (!comp || !RU.TYPES[comp.type] || !blk || editor.textContent.trim() !== m.range.toString().trim()) return null;
+      return { comp, ed: editor, blk };
+    }
+
+    function buildView(v) {
+      const width = Math.round(v.ed.getBoundingClientRect().width);
+      if (width < 60) return null;
+      const theme = state.config.componentTheme;
+      const key = JSON.stringify([v.comp.type, v.comp.name, v.comp.data, theme, width]);
+      const hit = viewCache.get(v.comp.id);
+      if (hit && hit.key === key) return hit;
+      if (hit) hit.el.remove();
+      const stage = h('div', { class: 'bv-stage', inert: '', 'aria-hidden': 'true', style: 'width:' + width + 'px' });
+      try {
+        const node = RU.renderComponent(document, v.comp, { courseKey: 'preview', static: true, bg: theme.bg });
+        if (node) stage.appendChild(node);
+      } catch (e) { return null; }
+      const name = v.comp.name || RU.TYPES[v.comp.type].label;
+      const el = h('div', { class: 'bv', 'data-riseup-view': v.comp.id }, stage,
+        h('button', { class: 'bv-edit', type: 'button', title: 'Edit this RiseUp block', onclick: () => panel.openBlock(v.comp.id) },
+          h('span', { class: 'mark' }, svg('pen')), name));
+      el.style.visibility = 'hidden';
+      viewLayer.appendChild(el);
+      const height = Math.max(40, Math.ceil(stage.getBoundingClientRect().height));
+      const out = { key, el, height };
+      viewCache.set(v.comp.id, out);
+      return out;
+    }
+
+    panel.chips = (markers) => {
+      const nextViews = [];
+      const chipsOnly = [];
+      const used = new Set();
+      for (const m of markers) {
+        const v = !used.has(m.id) && viewFor(m);
+        const built = v && buildView(v);
+        if (built) { used.add(m.id); nextViews.push(Object.assign(v, built)); viewEds.set(v.ed, v.comp.id); } else chipsOnly.push(m);
+      }
+      for (const [id, c] of viewCache) if (!used.has(id)) { c.el.remove(); viewCache.delete(id); }
+      views = nextViews;
+      viewLayer.replaceChildren(...views.map((v) => v.el));
+      const esc = (x) => (globalThis.CSS && CSS.escape ? CSS.escape(x) : x.replace(/["\\]/g, '\\$&'));
+      viewStyle.textContent = views.map((v) => {
+        const sel = '[data-block-id="' + esc(v.blk.getAttribute('data-block-id')) + '"] [contenteditable="true"]';
+        return sel + ' { min-height: ' + v.height + 'px !important; color: transparent !important; caret-color: transparent !important; }\n' +
+          sel + ' *::highlight(riseup-marker), ' + sel + '::highlight(riseup-marker) { background-color: transparent; color: transparent; }\n' +
+          sel + ' *::selection { background: transparent; }';
+      }).join('\n');
+      if (views.length && !viewStyle.isConnected) (document.head || document.documentElement).appendChild(viewStyle);
+      if (!views.length && viewStyle.isConnected) viewStyle.remove();
+      chipMarkers = chipsOnly;
+      positionChips();
+    };
+
+    /** The part of a block not covered by Rise's own bars, menus or sidebars. */
+    function visibleBox(blk, r) {
+      const vw = innerWidth, vh = innerHeight;
+      const ok = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === panel.host || blk.contains(e)); };
+      let top = null, bottom = null;
+      for (const f of [0.5, 0.2, 0.8, 0.04, 0.96]) {
+        const x0 = r.left + r.width * f;
+        if (x0 < 1 || x0 > vw - 1) continue;
+        for (let y = Math.max(1, r.top + 2); y <= Math.min(vh - 1, r.bottom - 2); y += 24) if (ok(x0, y)) { if (top === null) top = y; bottom = y; }
+        if (top !== null) break;
+      }
+      if (top === null) return null;
+      const y0 = (top + bottom) / 2;
+      let left = null, right = null;
+      for (let x = Math.max(1, r.left + 2); x <= Math.min(vw - 1, r.right - 2); x += 24) if (ok(x, y0)) { if (left === null) left = x; right = x; }
+      if (left === null) return null;
+      const snap = (a, edge) => (Math.abs(a - edge) <= 26 ? edge : a);
+      return { top: snap(top, r.top), bottom: snap(bottom, r.bottom), left: snap(left, r.left), right: snap(right, r.right) };
+    }
+
+    function positionViews() {
+      for (const v of views) {
+        const r = v.ed.getBoundingClientRect();
+        const vis = v.ed.isConnected && r.width && r.bottom > 0 && r.top < innerHeight ? visibleBox(v.blk, r) : null;
+        if (!vis) { v.el.style.visibility = 'hidden'; continue; }
+        Object.assign(v.el.style, {
+          visibility: 'visible', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+          clipPath: 'inset(' + Math.max(0, vis.top - r.top) + 'px ' + Math.max(0, r.right - vis.right) + 'px ' + Math.max(0, r.bottom - vis.bottom) + 'px ' + Math.max(0, vis.left - r.left) + 'px)',
+        });
+      }
+    }
+    // Clicking a block view opens RiseUp's editor on it; Rise still gets the click too, so its block tools work.
+    document.addEventListener('click', (e) => {
+      if (!views.length || !e.target || !e.target.closest) return;
+      const ed = e.target.closest('[contenteditable="true"]');
+      const id = ed && viewEds.get(ed);
+      if (id && views.some((v) => v.ed === ed)) panel.openBlock(id);
+    }, true);
+    setInterval(() => { if (views.length) positionViews(); }, 300);
     function positionChips() {
       const chips = chipMarkers.map((m) => {
         const comp = component(m.id);
@@ -1375,6 +1502,7 @@
         return chip;
       }).filter(Boolean);
       chipLayer.replaceChildren(...chips);
+      positionViews();
     }
     let chipFrame = 0;
     const chipSoon = () => { if (!chipFrame) chipFrame = requestAnimationFrame(() => { chipFrame = 0; positionChips(); }); };

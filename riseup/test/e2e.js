@@ -204,6 +204,13 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   const carouselCode = await page.$eval('[data-block-id="b1"] + [data-block-id^="new"]', (el) => el.textContent.trim());
   assert.match(carouselCode, /^\[\[RiseUp: flipcarousel [a-z0-9]{6}\]\]$/);
   assert.equal((await panel.locator('.code-box code').textContent()).trim(), carouselCode, 'editor opens on the new block');
+  // The new block shows as the real block in the editor, not as its code.
+  const carouselView = host.locator('.bv', { has: page.locator('.ru-c-flipcarousel') });
+  await carouselView.waitFor({ state: 'visible' });
+  const vbox = await carouselView.boundingBox();
+  const ebox = await page.locator('[data-block-id="b1"] + [data-block-id^="new"] [contenteditable]').boundingBox();
+  assert.ok(Math.abs(vbox.y - ebox.y) < 2 && Math.abs(vbox.height - ebox.height) < 2 && ebox.height > 120, 'the text block makes room for the block and the view covers it');
+  assert.equal(await page.$eval('[data-block-id="b1"] + [data-block-id^="new"] [contenteditable]', (el) => getComputedStyle(el).color), 'rgba(0, 0, 0, 0)', 'the code is hidden');
   await shot(page, '5c-library-inserted');
   // Insert without the library: goes at the end of the lesson.
   await panel.getByRole('button', { name: '← All blocks' }).click();
@@ -212,16 +219,22 @@ const RISE_EDITOR_UI = `<div class="block-shortcut"><div class="block-shortcut__
   await panel.getByRole('button', { name: 'Insert into lesson' }).click();
   await panel.locator('.status.ok', { hasText: 'Added at the end of the lesson' }).waitFor();
   assert.equal(await page.$eval('.blocks-lesson > [data-block-id^="new"]:last-child', (el) => el.textContent.trim()), statCode);
-  await host.locator('.chip', { hasText: 'Stat row' }).waitFor();
+  await host.locator('.bv-edit', { hasText: 'Stat row' }).waitFor();
   await panel.getByRole('button', { name: '← All blocks' }).click();
 
   // "Paste" the codes into the lesson; chips appear beside them in the editor.
   markers = [flipCode, statCode, '[[RiseUp: hero zzzzzz]]', sortCode];
   await page.reload();
-  await host.locator('.chip').nth(3).waitFor();
-  assert.deepEqual(await host.locator('.chip').allTextContents(), ['Flip cards', 'Stat row', 'Unknown block', 'Sort into categories']);
-  await host.locator('.chip').first().click();
+  await host.locator('.bv').nth(2).waitFor({ state: 'attached' });
+  assert.deepEqual(await host.locator('.bv-edit').allTextContents(), ['Flip cards', 'Stat row', 'Sort into categories']);
+  assert.deepEqual(await host.locator('.chip').allTextContents(), ['Unknown block'], 'a code with no block keeps its chip');
+  await page.evaluate(() => document.getElementById('portal').remove()); // library closed
+  await page.locator('[data-block-id="m0"] [contenteditable]').click(); // clicking the block opens its editor
   await host.locator('.panel .code-box code', { hasText: flipCode }).waitFor();
+  await host.locator('.panel').getByRole('button', { name: 'Close' }).click();
+  await page.locator('[data-block-id="m1"]').scrollIntoViewIfNeeded();
+  await host.locator('.bv-edit', { hasText: 'Stat row' }).click();
+  await host.locator('.panel .code-box code', { hasText: statCode }).waitFor();
   await shot(page, '5-editor-chips');
   await host.locator('.panel').getByRole('button', { name: 'Close' }).click();
 
