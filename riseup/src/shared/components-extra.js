@@ -1171,19 +1171,18 @@
 /* Swipe cards: a calm card on a soft background, answers as pills either side */
 .ru-c .ru-sw2 { --sw-no: #e11d48; --sw-no-ink: #fff; --sw-yes: #16a34a; --sw-yes-ink: #fff; }
 .ru-c .ru-sw2 .ru-instr { margin-bottom: 14px; }
-.ru-c .ru-sw2-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 470px; padding: 36px 24px 96px; border-radius: calc(var(--ru-radius) + 6px); background: color-mix(in srgb, var(--ru-soft) 70%, #f3f1ec); overflow: hidden; user-select: none; touch-action: pan-y; }
-.ru-c .ru-sw2-stage.has-pics { min-height: 540px; }
+.ru-c .ru-sw2-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 540px; padding: 36px 24px 96px; border-radius: calc(var(--ru-radius) + 6px); background: color-mix(in srgb, var(--ru-soft) 70%, #f3f1ec); overflow: hidden; user-select: none; touch-action: pan-y; }
+
 .ru-c .ru-sw2-pill { flex: none; z-index: 2; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--ru-line); background: var(--ru-card); color: var(--ru-muted); font: inherit; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, border-color .2s, transform .2s; }
 .ru-c .ru-sw2-pill:hover, .ru-c .ru-sw2-no.is-hot { border-color: var(--sw-no); color: var(--sw-no); }
 .ru-c .ru-sw2-yes:hover, .ru-c .ru-sw2-yes.is-hot { border-color: var(--sw-yes); color: var(--sw-yes); }
-.ru-c .ru-sw2-no.is-hot { background: var(--sw-no); color: var(--sw-no-ink); transform: scale(1.1); }
-.ru-c .ru-sw2-yes.is-hot { background: var(--sw-yes); color: var(--sw-yes-ink); transform: scale(1.1); }
+.ru-c .ru-sw2-pill.is-hot { opacity: 0; transform: scale(.85); }
 .ru-c .ru-sw2-pill:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 3px; }
 .ru-c .ru-sw2-pill { transition: background .2s, color .2s, border-color .2s, transform .2s, opacity .3s; }
 .ru-c .ru-sw2-stage.is-answered .ru-sw2-pill { opacity: 0; visibility: hidden; }
-.ru-c .ru-sw2-deck { position: relative; flex: none; width: 300px; max-width: calc(100% - 20px); }
+.ru-c .ru-sw2-deck { position: relative; z-index: 3; flex: none; width: 280px; max-width: calc(100% - 20px); }
 /* The card, with a line around the inside like a playing card */
-.ru-c .ru-sw2-card { position: relative; display: flex; flex-direction: column; min-height: 340px; border-radius: 22px; background: var(--ru-card); color: var(--ru-ink); box-shadow: 0 1px 0 var(--ru-line), 0 20px 44px rgba(0,0,0,.1); overflow: hidden; cursor: grab; touch-action: none; will-change: transform; transition: transform .45s cubic-bezier(.34,1.56,.64,1), opacity .45s; }
+.ru-c .ru-sw2-card { position: relative; display: flex; flex-direction: column; aspect-ratio: 5 / 7; min-height: 0; border-radius: 22px; background: var(--ru-card); color: var(--ru-ink); box-shadow: 0 1px 0 var(--ru-line), 0 20px 44px rgba(0,0,0,.1); overflow: hidden; cursor: grab; touch-action: none; will-change: transform; transition: transform .45s cubic-bezier(.34,1.56,.64,1), opacity .45s; }
 .ru-c .ru-sw2-card::after { content: ""; position: absolute; inset: 10px; z-index: 3; border: 1.5px solid color-mix(in srgb, var(--ru-ink) 22%, transparent); border-radius: 14px; pointer-events: none; }
 .ru-c .ru-sw2-card:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 4px; }
 .ru-c .ru-sw2-card.is-dragging { cursor: grabbing; transition: none; }
@@ -1199,12 +1198,14 @@
 /* Pictures: top half, square or circle */
 .ru-c .ru-sw2-pic { display: block; flex: none; overflow: hidden; background: var(--ru-soft); }
 .ru-c .ru-sw2-pic img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.ru-c .ru-sw2-img-top .ru-sw2-pic { height: 180px; }
+.ru-c .ru-sw2-img-top .ru-sw2-pic { height: 46%; margin: 11.5px 11.5px 0; border-radius: 12.5px 12.5px 0 0; }
 .ru-c .ru-sw2-img-top.has-pic .ru-sw2-body { padding-top: 20px; }
 .ru-c .ru-sw2-img-square .ru-sw2-pic, .ru-c .ru-sw2-img-circle .ru-sw2-pic { width: 132px; height: 132px; margin: 34px auto 0; }
 .ru-c .ru-sw2-img-square .ru-sw2-pic { border-radius: 12px; }
 .ru-c .ru-sw2-img-circle .ru-sw2-pic { border-radius: 50%; box-shadow: 0 0 0 4px var(--ru-card), 0 0 0 5.5px color-mix(in srgb, var(--ru-ink) 22%, transparent); }
-.ru-c .ru-sw2-img-square.has-pic .ru-sw2-body, .ru-c .ru-sw2-img-circle.has-pic .ru-sw2-body { justify-content: flex-start; padding-top: 18px; }
+.ru-c .ru-sw2-img-square.has-pic, .ru-c .ru-sw2-img-circle.has-pic { justify-content: center; }
+.ru-c .ru-sw2-img-square.has-pic .ru-sw2-body, .ru-c .ru-sw2-img-circle.has-pic .ru-sw2-body { flex: none; padding-top: 18px; }
+.ru-c .ru-sw2-img-square .ru-sw2-pic, .ru-c .ru-sw2-img-circle .ru-sw2-pic { margin-top: 0; }
 /* Stamps that fade in as the card is dragged */
 .ru-c .ru-sw2-stamp { position: absolute; top: 24px; z-index: 4; padding: 3px 10px; border: 2.5px solid; border-radius: 8px; background: var(--ru-card); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
 .ru-c .ru-sw2-stamp-no { right: 22px; color: var(--sw-no); transform: rotate(12deg); opacity: var(--sw-no-o, 0); }
