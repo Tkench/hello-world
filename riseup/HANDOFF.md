@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.21.1. For the proof of concept only three blocks are offered: Statistics, Animated text and Timeline, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.22.0. For the proof of concept only four blocks are offered: Statistics, Animated text, Timeline and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 
@@ -56,6 +56,6 @@ Bump `version` in `manifest.json`, update `README.md`, commit, `git push -u orig
 
 ## Open items
 
-- Proof of concept: only Statistics, Animated text and Timeline are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
+- Proof of concept: only Statistics, Animated text, Timeline and Swipe cards are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
 - Placement of blocks: inserts land where the library was opened when Rise's Paragraph option is found, otherwise at the end of the lesson.
 - Not yet checked in real Rise: how the Edit button and sidebar sit alongside Rise's own block controls; the published-course selectors in `css.js` and `nav.js`. A published Web export zip would help verify them.

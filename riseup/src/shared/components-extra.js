@@ -725,119 +725,183 @@
   };
 
   // ================================================================== Yes / no swipe cards
+  // A minimal outline hand, swiping (drawn for RiseUp).
+  const SW_HAND = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+    '<path fill="#fff" d="M24 41V12a4 4 0 0 1 8 0v18a4 4 0 0 1 8 0v2a4 4 0 0 1 8 0v1a4 4 0 0 1 8 0v8c0 9-6.5 16-15.5 16h-4.5c-5.5 0-9-2.5-12-6.5L9.5 39.5a4.2 4.2 0 0 1 6.3-5.5z"/>' +
+    '<path d="M32 30v6M40 32v5M48 33v5"/><path d="M42 6c-7-3-15-2-20 3M22 9l.5-5M22 9l5 .8"/></svg>';
+
   TYPES.swipe = {
-    label: 'Yes or no swipe cards', kind: 'question',
-    description: 'A stack of cards learners swipe left or right to answer. Feedback on each card and a score at the end.',
+    label: 'Swipe cards', kind: 'question',
+    description: 'Cards learners swipe left or right (or click) to choose between two answers, with feedback on each card and a score at the end.',
     fields: [
-      { key: 'title', label: 'Title', type: 'text' },
-      { key: 'question', label: 'Question to answer for each card', type: 'text' },
+      { key: 'title', label: 'Title (optional)', type: 'text' },
+      { key: 'question', label: 'Instruction', type: 'text' },
       { key: 'noLabel', label: 'Left answer', type: 'text' },
       { key: 'yesLabel', label: 'Right answer', type: 'text' },
-      { key: 'cards', label: 'Cards', type: 'list', itemLabel: 'Card', min: 2, max: 20, fields: [
+      { key: 'noColor', label: 'Left answer colour', type: 'color' },
+      { key: 'yesColor', label: 'Right answer colour', type: 'color' },
+      { key: 'imageStyle', label: 'Picture style', type: 'select', options: [['top', 'Top half of the card'], ['square', 'Square'], ['circle', 'Circle']] },
+      { key: 'hint', label: 'Show a swiping hand until the first answer', type: 'checkbox' },
+      { key: 'cards', label: 'Cards', type: 'list', itemLabel: 'Card', min: 1, max: 20, fields: [
         { key: 'text', label: 'Card text', type: 'textarea' },
-        { key: 'image', label: 'Image (optional)', type: 'image' },
-        { key: 'answer', label: 'Correct answer', type: 'select', options: [['yes', 'Right answer'], ['no', 'Left answer']] },
+        { key: 'image', label: 'Picture (optional)', type: 'image' },
+        { key: 'answer', label: 'Correct answer', type: 'select', options: [['no', 'Left answer'], ['yes', 'Right answer']] },
         { key: 'feedback', label: 'Feedback', type: 'textarea' },
       ] },
     ],
-    defaults: () => ({ title: 'Safe or unsafe?', question: 'Swipe right if it’s safe, left if it isn’t.', noLabel: 'Unsafe', yesLabel: 'Safe', cards: [
-      { text: 'Propping a fire door open on a hot day', image: '', answer: 'no', feedback: 'Fire doors only work closed. Never wedge them.' },
-      { text: 'Reporting a frayed cable to facilities', image: '', answer: 'yes', feedback: 'Exactly right: report it and keep people away.' },
-      { text: 'Standing on a swivel chair to reach a shelf', image: '', answer: 'no', feedback: 'Use a step or a stepladder. Chairs move.' },
-      { text: 'Clearing a spill and putting out a wet floor sign', image: '', answer: 'yes', feedback: 'Clean up and warn others. Good.' },
+    defaults: () => ({ title: '', question: 'Swipe each card left or right, or use the buttons.', noLabel: 'No', yesLabel: 'Yes', noColor: '#e11d48', yesColor: '#16a34a', imageStyle: 'top', hint: true, cards: [
+      { text: 'You should hold a fire door open with a wedge on hot days.', image: '', answer: 'no', feedback: 'Fire doors only work when closed. Wedging them open lets smoke spread.' },
+      { text: 'You can report a near miss even if nobody was hurt.', image: '', answer: 'yes', feedback: 'Near misses are exactly what we want to hear about: they show where harm could happen next.' },
+      { text: 'It’s fine to skip the safety briefing if you’ve done it before.', image: '', answer: 'no', feedback: 'Briefings change with each site and task. Always attend.' },
     ] }),
     render(doc, d, ctx) {
       const win = doc.defaultView;
-      const cards = (d.cards || []).filter((c) => c.text || c.image).map((c, i) => ({ text: c.text || '', image: safeUrl(c.image, 'image'), yes: c.answer !== 'no', feedback: c.feedback || '', i }));
+      const still = reducedMotion(win) || Boolean(ctx && ctx.static);
+      const cards = (d.cards || []).filter((c) => c && (c.text || c.image)).map((c, i) => ({ text: c.text || '', image: safeUrl(c.image, 'image'), yes: c.answer !== 'no', feedback: c.feedback || '', i }));
       const yes = d.yesLabel || 'Yes';
       const no = d.noLabel || 'No';
+      const imgStyle = ['top', 'square', 'circle'].includes(d.imageStyle) ? d.imageStyle : 'top';
+      const css = [];
+      const noC = RU._safeColor(d.noColor);
+      const yesC = RU._safeColor(d.yesColor);
+      // White on the answer colours whenever it is readable at this size (3:1), otherwise dark.
+      const inkOn = (hex) => {
+        const n = parseInt(hex.replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3'), 16);
+        const lin = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+        const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+        return 1.05 / (L + 0.05) >= 3 ? '#ffffff' : '#14161c';
+      };
+      if (noC) css.push('--sw-no:' + noC, '--sw-no-ink:' + inkOn(noC));
+      if (yesC) css.push('--sw-yes:' + yesC, '--sw-yes-ink:' + inkOn(yesC));
+
       let order = cards.slice();
       let pos = 0;
       let results = [];
-      let busy = false;
-      const stack = el(doc, 'div', { class: 'ru-sw-stack' });
-      const fb = el(doc, 'div', { class: 'ru-sw-fb', 'aria-live': 'polite' });
-      const count = el(doc, 'p', { class: 'ru-sw-count' });
-      const noBtn = button(doc, '← ' + no, 'ru-sw-no', () => answer(false));
-      const yesBtn = button(doc, yes + ' →', 'ru-sw-yes', () => answer(true));
-      const controls = el(doc, 'div', { class: 'ru-sw-controls' }, [noBtn, yesBtn]);
-      const end = el(doc, 'div', { class: 'ru-sw-end', hidden: true });
+      let card = null;
+      let firstMove = true;
+      let shown = still;
 
-      function cardEl(c, depth) {
-        return el(doc, 'div', { class: 'ru-sw-card', style: '--ru-d:' + depth, 'aria-hidden': depth ? 'true' : null }, [
-          c.image ? el(doc, 'img', { src: c.image, alt: '' }) : null,
-          el(doc, 'p', { class: 'ru-sw-text', text: c.text }),
-          el(doc, 'span', { class: 'ru-sw-stamp ru-sw-stamp-yes', 'aria-hidden': 'true', text: yes }),
-          el(doc, 'span', { class: 'ru-sw-stamp ru-sw-stamp-no', 'aria-hidden': 'true', text: no }),
+      const noPill = el(doc, 'button', { type: 'button', class: 'ru-sw2-pill ru-sw2-no', onclick: () => answer(false) }, ['← ', no]);
+      const yesPill = el(doc, 'button', { type: 'button', class: 'ru-sw2-pill ru-sw2-yes', onclick: () => answer(true) }, [yes, ' →']);
+      const hand = el(doc, 'div', { class: 'ru-sw2-hand' + (d.hint === false || still ? ' is-gone' : ''), 'aria-hidden': 'true' });
+      hand.innerHTML = SW_HAND;
+      const fb = el(doc, 'div', { class: 'ru-sw2-fb', role: 'status' });
+      const deck = el(doc, 'div', { class: 'ru-sw2-deck' });
+      const stage = el(doc, 'div', { class: 'ru-sw2-stage' + (cards.some((c) => c.image) ? ' has-pics' : '') }, [noPill, deck, yesPill, hand, fb]);
+      const hot = (side) => { noPill.classList.toggle('is-hot', side === 'no'); yesPill.classList.toggle('is-hot', side === 'yes'); };
+
+      function cardEl(c) {
+        const pic = c.image ? el(doc, 'span', { class: 'ru-sw2-pic' }, [el(doc, 'img', { src: c.image, alt: '', draggable: 'false' })]) : null;
+        return el(doc, 'div', { class: 'ru-sw2-card ru-sw2-img-' + imgStyle + (pic ? ' has-pic' : ''), tabindex: '0', role: 'group',
+          'aria-label': 'Card ' + (pos + 1) + ' of ' + order.length + ': ' + c.text + '. Left arrow for ' + no + ', right arrow for ' + yes + '.' }, [
+          el(doc, 'span', { class: 'ru-sw2-stamp ru-sw2-stamp-no', 'aria-hidden': 'true', text: no }),
+          el(doc, 'span', { class: 'ru-sw2-stamp ru-sw2-stamp-yes', 'aria-hidden': 'true', text: yes }),
+          pic,
+          el(doc, 'span', { class: 'ru-sw2-body' }, [
+            el(doc, 'span', { class: 'ru-sw2-count', text: (pos + 1) + ' of ' + order.length }),
+            el(doc, 'span', { class: 'ru-sw2-text', text: c.text }),
+          ]),
         ]);
       }
-      function draw() {
-        stack.replaceChildren(...order.slice(pos, pos + 3).map((c, k) => cardEl(c, k)).reverse());
-        count.textContent = pos < order.length ? 'Card ' + (pos + 1) + ' of ' + order.length : '';
-        const top = stack.lastChild;
-        if (top) { top.setAttribute('tabindex', '0'); top.setAttribute('role', 'group'); top.setAttribute('aria-label', order[pos].text + '. Left arrow for ' + no + ', right arrow for ' + yes + '.'); bindDrag(top); }
-        controls.hidden = pos >= order.length;
+
+      function deal(focus) {
+        deck.replaceChildren();
+        stage.classList.remove('is-answered');
+        if (pos >= order.length) return finish();
+        card = cardEl(order[pos]);
+        deck.appendChild(card);
+        if (shown && !still) {
+          card.classList.add('is-entering');
+          card.addEventListener('animationend', () => { card && card.classList.remove('is-entering'); }, { once: true });
+        }
+        bindDrag(card);
+        if (focus) card.focus({ preventScroll: true });
       }
-      function bindDrag(card) {
-        let sx = null;
-        let dx = 0;
-        card.addEventListener('pointerdown', (e) => { if (busy) return; sx = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.classList.add('is-dragging'); });
-        card.addEventListener('pointermove', (e) => {
-          if (sx === null) return;
-          dx = e.clientX - sx;
-          card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 18) + 'deg)';
-          card.classList.toggle('is-yes', dx > 40);
-          card.classList.toggle('is-no', dx < -40);
-        });
-        const release = () => {
-          if (sx === null) return;
-          sx = null;
-          card.classList.remove('is-dragging');
-          if (Math.abs(dx) > 90) answer(dx > 0);
-          else { card.style.transform = ''; card.classList.remove('is-yes', 'is-no'); }
-        };
-        card.addEventListener('pointerup', release);
-        card.addEventListener('pointercancel', release);
-        card.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); answer(true); } if (e.key === 'ArrowLeft') { e.preventDefault(); answer(false); } });
-      }
+
       function answer(saidYes) {
-        if (busy || pos >= order.length) return;
-        busy = true;
+        if (!card || card.classList.contains('is-gone') || pos >= order.length) return;
+        if (firstMove) { firstMove = false; hand.classList.add('is-gone'); }
         const c = order[pos];
         const right = saidYes === c.yes;
         results.push({ c, right });
-        const top = stack.lastChild;
-        if (top) {
-          top.classList.add(saidYes ? 'is-yes' : 'is-no', 'is-gone');
-          top.style.transform = 'translateX(' + (saidYes ? 140 : -140) + '%) rotate(' + (saidYes ? 18 : -18) + 'deg)';
-        }
-        fb.className = 'ru-sw-fb ' + (right ? 'is-right' : 'is-wrong');
-        fb.replaceChildren(el(doc, 'strong', { text: (right ? '✓ Correct: ' : '✗ Not quite: ') + (c.yes ? yes : no) }), c.feedback ? el(doc, 'span', { text: c.feedback }) : null);
-        const wait = reducedMotion(win) || (ctx && ctx.static) ? 0 : 380;
-        setTimeout(() => {
-          pos++;
-          busy = false;
-          draw();
-          if (pos >= order.length) finish();
-          else if (stack.lastChild) stack.lastChild.focus({ preventScroll: true });
-        }, wait);
+        const gone = card;
+        card = null;
+        gone.classList.add('is-gone', saidYes ? 'is-yes' : 'is-no');
+        gone.style.transform = 'translate(' + (saidYes ? 140 : -140) + '%, 30px) rotate(' + (saidYes ? 26 : -26) + 'deg)';
+        hot(null);
+        stage.classList.add('is-answered');
+        fb.className = 'ru-sw2-fb is-shown ' + (right ? 'is-right' : 'is-wrong');
+        const nextBtn = el(doc, 'button', { type: 'button', class: 'ru-sw2-next', text: pos + 1 < order.length ? 'Next card' : 'See your score', onclick: () => { fb.className = 'ru-sw2-fb'; pos++; deal(true); } });
+        fb.replaceChildren(
+          el(doc, 'span', { class: 'ru-sw2-ic', 'aria-hidden': 'true', text: right ? '✓' : '✕' }),
+          el(doc, 'span', { class: 'ru-sw2-fbtext' }, [
+            el(doc, 'strong', { text: (right ? 'Correct' : 'Not quite') + ': the answer is ' + (c.yes ? yes : no) }),
+            c.feedback ? el(doc, 'span', { text: c.feedback }) : null,
+          ]),
+          nextBtn);
+        win.setTimeout(() => nextBtn.focus({ preventScroll: true }), still ? 0 : 350);
       }
+
       function finish() {
         const right = results.filter((r) => r.right).length;
         const wrong = results.filter((r) => !r.right);
-        end.hidden = false;
-        end.replaceChildren(
-          el(doc, 'p', { class: 'ru-sw-score', text: right + ' of ' + results.length + ' correct' }),
-          wrong.length ? el(doc, 'ul', { class: 'ru-qfb-list' }, wrong.map((r) => el(doc, 'li', { class: 'is-wrong' }, [el(doc, 'strong', { text: r.c.text + ' → ' + (r.c.yes ? yes : no) }), r.c.feedback ? el(doc, 'span', { text: r.c.feedback }) : null]))) : null,
-          button(doc, 'Try again', 'ru-btn-ghost', () => { order = shuffled(cards, Math.random()); pos = 0; results = []; end.hidden = true; fb.replaceChildren(); fb.className = 'ru-sw-fb'; draw(); }));
+        stage.classList.add('is-answered');
+        fb.className = 'ru-sw2-fb is-shown is-end';
+        fb.replaceChildren(
+          el(doc, 'span', { class: 'ru-sw2-ic', 'aria-hidden': 'true', text: '★' }),
+          el(doc, 'span', { class: 'ru-sw2-fbtext' }, [
+            el(doc, 'strong', { text: 'You got ' + right + ' of ' + results.length + ' right' }),
+            wrong.length ? el(doc, 'span', { text: 'To review: ' + wrong.map((r) => r.c.text).join(' · ') }) : el(doc, 'span', { text: 'Every card correct. Well done.' }),
+          ]),
+          el(doc, 'button', { type: 'button', class: 'ru-sw2-next', text: 'Try again', onclick: () => { order = shuffled(cards, Math.random()); pos = 0; results = []; fb.className = 'ru-sw2-fb'; deal(true); } }));
         emitScore(doc, (ctx && ctx.id) || 'swipe', right, results.length);
       }
-      draw();
-      return el(doc, 'section', { class: 'ru-sw' }, [
+
+      function bindDrag(c) {
+        let x0 = null;
+        let dx = 0;
+        c.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; c.setPointerCapture(e.pointerId); c.classList.add('is-dragging'); });
+        c.addEventListener('pointermove', (e) => {
+          if (x0 === null) return;
+          dx = e.clientX - x0;
+          c.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 14) + 'deg)';
+          const side = dx < -40 ? 'no' : dx > 40 ? 'yes' : null;
+          hot(side);
+          c.style.setProperty('--sw-no-o', String(Math.min(1, Math.max(0, -dx / 110))));
+          c.style.setProperty('--sw-yes-o', String(Math.min(1, Math.max(0, dx / 110))));
+        });
+        const release = () => {
+          if (x0 === null) return;
+          x0 = null;
+          c.classList.remove('is-dragging');
+          if (Math.abs(dx) > 100) { answer(dx > 0); return; }
+          c.style.transform = '';
+          c.style.removeProperty('--sw-no-o');
+          c.style.removeProperty('--sw-yes-o');
+          hot(null);
+        };
+        c.addEventListener('pointerup', release);
+        c.addEventListener('pointercancel', release);
+        c.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); answer(true); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); answer(false); }
+        });
+      }
+
+      deal(false);
+      // The first card drops in when learners reach the block.
+      if (!still) {
+        stage.classList.add('is-waiting');
+        onVisible(win, stage, () => {
+          shown = true;
+          stage.classList.remove('is-waiting');
+          if (card) { card.classList.add('is-entering'); card.addEventListener('animationend', () => { card && card.classList.remove('is-entering'); }, { once: true }); }
+        });
+      }
+      return el(doc, 'section', { class: 'ru-sw2', style: css.join(';') || null }, [
         d.title ? el(doc, 'h3', { class: 'ru-title ru-center', text: d.title }) : null,
-        d.question ? el(doc, 'p', { class: 'ru-instr ru-center', text: d.question + ' You can also use the buttons or your arrow keys.' }) : null,
-        el(doc, 'div', { class: 'ru-sw-labels', 'aria-hidden': 'true' }, [el(doc, 'span', { text: '← ' + no }), count, el(doc, 'span', { text: yes + ' →' })]),
-        stack, controls, fb, end,
+        d.question ? el(doc, 'p', { class: 'ru-instr ru-center', text: d.question }) : null,
+        stage,
       ]);
     },
   };
@@ -1104,28 +1168,72 @@
 .ru-c .ru-ct-form { margin-top: 16px; }
 .ru-c .ru-ct-input { flex: 1; min-width: 200px; padding: 10px 14px; border: 2px solid var(--ru-line); border-radius: 999px; font: inherit; background: var(--ru-card); color: var(--ru-ink); }
 /* Swipe cards */
-.ru-c .ru-sw-labels { display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: var(--ru-muted); max-width: 440px; margin: 6px auto 8px; }
-.ru-c .ru-sw-count { font-weight: 600; font-size: .9em; }
-.ru-c .ru-sw-stack { position: relative; height: 300px; max-width: 360px; margin: 0 auto; }
-.ru-c .ru-sw-card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; border-radius: calc(var(--ru-radius) + 4px); background: var(--ru-card); box-shadow: 0 12px 30px rgba(0,0,0,.14); text-align: center; touch-action: none; user-select: none; transform: translateY(calc(var(--ru-d) * 12px)) scale(calc(1 - var(--ru-d) * .05)); transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; cursor: grab; border: 2px solid var(--ru-line); }
-.ru-c .ru-sw-card.is-dragging { transition: none; cursor: grabbing; }
-.ru-c .ru-sw-card[aria-hidden="true"] > * { visibility: hidden; } /* cards waiting underneath stay blank */
-.ru-c .ru-sw-card.is-gone { opacity: 0; }
-.ru-c .ru-sw-card:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 3px; }
-.ru-c .ru-sw-card img { max-height: 120px; border-radius: 10px; }
-.ru-c .ru-sw-text { font: 700 1.25em/1.3 var(--ru-heading-font, inherit); }
-.ru-c .ru-sw-stamp { position: absolute; top: 18px; padding: 4px 12px; border: 3px solid; border-radius: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; opacity: 0; transition: opacity .15s; }
-.ru-c .ru-sw-stamp-yes { left: 18px; color: #1d7a46; transform: rotate(-12deg); } .ru-c .ru-sw-stamp-no { right: 18px; color: #b3261e; transform: rotate(12deg); }
-.ru-c .is-yes .ru-sw-stamp-yes, .ru-c .is-no .ru-sw-stamp-no { opacity: 1; }
-.ru-c .ru-sw-controls { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
-.ru-c .ru-sw-controls[hidden] { display: none; }
-.ru-c .ru-sw-no { background: var(--ru-card); color: #b3261e; border-color: #b3261e; }
-.ru-c .ru-sw-yes { background: var(--ru-card); color: #1d7a46; border-color: #1d7a46; }
-.ru-c .ru-sw-fb { max-width: 460px; margin: 14px auto 0; display: flex; flex-direction: column; gap: 2px; text-align: center; min-height: 1.5em; }
-.ru-c .ru-sw-fb.is-right strong { color: #1d7a46; } .ru-c .ru-sw-fb.is-wrong strong { color: #b3261e; }
-.ru-c .ru-sw-end { max-width: 520px; margin: 14px auto 0; text-align: center; }
-.ru-c .ru-sw-end .ru-qfb-list { text-align: left; margin: 10px 0; }
-.ru-c .ru-sw-score { font: 800 1.4em/1.2 var(--ru-heading-font, inherit); }
+/* Swipe cards: a calm card on a soft background, answers as pills either side */
+.ru-c .ru-sw2 { --sw-no: #e11d48; --sw-no-ink: #fff; --sw-yes: #16a34a; --sw-yes-ink: #fff; }
+.ru-c .ru-sw2 .ru-instr { margin-bottom: 14px; }
+.ru-c .ru-sw2-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 470px; padding: 36px 24px 96px; border-radius: calc(var(--ru-radius) + 6px); background: color-mix(in srgb, var(--ru-soft) 70%, #f3f1ec); overflow: hidden; user-select: none; touch-action: pan-y; }
+.ru-c .ru-sw2-stage.has-pics { min-height: 540px; }
+.ru-c .ru-sw2-pill { flex: none; z-index: 2; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--ru-line); background: var(--ru-card); color: var(--ru-muted); font: inherit; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, border-color .2s, transform .2s; }
+.ru-c .ru-sw2-pill:hover, .ru-c .ru-sw2-no.is-hot { border-color: var(--sw-no); color: var(--sw-no); }
+.ru-c .ru-sw2-yes:hover, .ru-c .ru-sw2-yes.is-hot { border-color: var(--sw-yes); color: var(--sw-yes); }
+.ru-c .ru-sw2-no.is-hot { background: var(--sw-no); color: var(--sw-no-ink); transform: scale(1.1); }
+.ru-c .ru-sw2-yes.is-hot { background: var(--sw-yes); color: var(--sw-yes-ink); transform: scale(1.1); }
+.ru-c .ru-sw2-pill:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 3px; }
+.ru-c .ru-sw2-pill { transition: background .2s, color .2s, border-color .2s, transform .2s, opacity .3s; }
+.ru-c .ru-sw2-stage.is-answered .ru-sw2-pill { opacity: 0; visibility: hidden; }
+.ru-c .ru-sw2-deck { position: relative; flex: none; width: 300px; max-width: calc(100% - 20px); }
+/* The card, with a line around the inside like a playing card */
+.ru-c .ru-sw2-card { position: relative; display: flex; flex-direction: column; min-height: 340px; border-radius: 22px; background: var(--ru-card); color: var(--ru-ink); box-shadow: 0 1px 0 var(--ru-line), 0 20px 44px rgba(0,0,0,.1); overflow: hidden; cursor: grab; touch-action: none; will-change: transform; transition: transform .45s cubic-bezier(.34,1.56,.64,1), opacity .45s; }
+.ru-c .ru-sw2-card::after { content: ""; position: absolute; inset: 10px; z-index: 3; border: 1.5px solid color-mix(in srgb, var(--ru-ink) 22%, transparent); border-radius: 14px; pointer-events: none; }
+.ru-c .ru-sw2-card:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 4px; }
+.ru-c .ru-sw2-card.is-dragging { cursor: grabbing; transition: none; }
+.ru-c .ru-sw2-card.is-gone { opacity: 0; pointer-events: none; transition: transform .5s cubic-bezier(.4,0,.6,1), opacity .5s; }
+.ru-c .ru-sw2-stage.is-waiting .ru-sw2-card { opacity: 0; }
+.ru-c .ru-sw2-card.is-entering { animation: ru-sw2-drop .9s cubic-bezier(.34,1.56,.64,1) both; }
+@keyframes ru-sw2-drop { from { opacity: 0; transform: translateY(-70px) rotate(-8deg) scale(.9); } }
+.ru-c .ru-sw2-card:hover:not(.is-dragging):not(.is-gone):not(.is-entering) { animation: ru-sw2-wobble .8s ease-in-out; }
+@keyframes ru-sw2-wobble { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-3deg); } 45% { transform: rotate(2.5deg); } 70% { transform: rotate(-1.5deg); } 88% { transform: rotate(.6deg); } }
+.ru-c .ru-sw2-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px 30px 34px; text-align: center; }
+.ru-c .ru-sw2-count { font-size: .72em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ru-muted); }
+.ru-c .ru-sw2-text { font-family: var(--ru-heading-font, inherit); font-size: 1.2em; font-weight: 700; line-height: 1.3; }
+/* Pictures: top half, square or circle */
+.ru-c .ru-sw2-pic { display: block; flex: none; overflow: hidden; background: var(--ru-soft); }
+.ru-c .ru-sw2-pic img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ru-c .ru-sw2-img-top .ru-sw2-pic { height: 180px; }
+.ru-c .ru-sw2-img-top.has-pic .ru-sw2-body { padding-top: 20px; }
+.ru-c .ru-sw2-img-square .ru-sw2-pic, .ru-c .ru-sw2-img-circle .ru-sw2-pic { width: 132px; height: 132px; margin: 34px auto 0; }
+.ru-c .ru-sw2-img-square .ru-sw2-pic { border-radius: 12px; }
+.ru-c .ru-sw2-img-circle .ru-sw2-pic { border-radius: 50%; box-shadow: 0 0 0 4px var(--ru-card), 0 0 0 5.5px color-mix(in srgb, var(--ru-ink) 22%, transparent); }
+.ru-c .ru-sw2-img-square.has-pic .ru-sw2-body, .ru-c .ru-sw2-img-circle.has-pic .ru-sw2-body { justify-content: flex-start; padding-top: 18px; }
+/* Stamps that fade in as the card is dragged */
+.ru-c .ru-sw2-stamp { position: absolute; top: 24px; z-index: 4; padding: 3px 10px; border: 2.5px solid; border-radius: 8px; background: var(--ru-card); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
+.ru-c .ru-sw2-stamp-no { right: 22px; color: var(--sw-no); transform: rotate(12deg); opacity: var(--sw-no-o, 0); }
+.ru-c .ru-sw2-stamp-yes { left: 22px; color: var(--sw-yes); transform: rotate(-12deg); opacity: var(--sw-yes-o, 0); }
+.ru-c .ru-sw2-card.is-no .ru-sw2-stamp-no, .ru-c .ru-sw2-card.is-yes .ru-sw2-stamp-yes { opacity: 1; }
+/* The hand that shows learners they can swipe */
+.ru-c .ru-sw2-hand { position: absolute; left: 50%; bottom: 26px; width: 54px; height: 54px; margin-left: -27px; color: var(--ru-ink); pointer-events: none; animation: ru-sw2-hand 2.8s ease-in-out infinite; }
+.ru-c .ru-sw2-hand svg { width: 100%; height: 100%; }
+.ru-c .ru-sw2-hand.is-gone { display: none; }
+@keyframes ru-sw2-hand { 0% { transform: translateX(0) rotate(0); opacity: 0; } 12% { opacity: 1; } 35% { transform: translateX(-70px) rotate(-12deg); } 50% { transform: translateX(0) rotate(0); } 75% { transform: translateX(70px) rotate(12deg); } 90% { opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+/* Feedback slides up from the bottom */
+.ru-c .ru-sw2-fb { position: absolute; left: 50%; top: 50%; z-index: 5; display: flex; align-items: flex-start; gap: 12px; width: min(460px, calc(100% - 32px)); padding: 14px 16px; border-radius: 14px; background: var(--ru-card); color: var(--ru-ink); box-shadow: 0 12px 32px rgba(0,0,0,.14); opacity: 0; transform: translate(-50%, -40%) scale(.96); visibility: hidden; transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .4s, visibility 0s .5s; }
+.ru-c .ru-sw2-fb.is-shown { opacity: 1; transform: translate(-50%, -50%); visibility: visible; transition: transform .55s cubic-bezier(.34,1.4,.64,1) .2s, opacity .4s .2s, visibility 0s; }
+.ru-c .ru-sw2-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 800; background: var(--ru-accent); }
+.ru-c .ru-sw2-fb.is-right .ru-sw2-ic { background: var(--sw-yes); color: var(--sw-yes-ink); }
+.ru-c .ru-sw2-fb.is-wrong .ru-sw2-ic { background: var(--sw-no); color: var(--sw-no-ink); }
+.ru-c .ru-sw2-fbtext { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ru-c .ru-sw2-fbtext span { color: var(--ru-muted); font-size: .92em; }
+.ru-c .ru-sw2-next { flex: none; align-self: center; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ru-ink); color: var(--ru-card); font: inherit; font-weight: 600; font-size: .85em; cursor: pointer; }
+.ru-c .ru-sw2-next:focus-visible { outline: 3px solid var(--ru-accent); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .ru-c .ru-sw2-stage { flex-wrap: wrap; gap: 12px; padding: 24px 14px 96px; }
+  .ru-c .ru-sw2-deck { order: 1; width: 100%; max-width: 300px; }
+  .ru-c .ru-sw2-pill { order: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ru-c .ru-sw2-card, .ru-c .ru-sw2-fb { transition: none !important; animation: none !important; }
+  .ru-c .ru-sw2-hand { display: none; }
+}
 /* Dividers */
 .ru-c .ru-dv { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 18px 0; color: var(--ru-accent-text, var(--ru-accent)); }
 .ru-c .ru-dv-rule { flex: 1; height: 2px; background: var(--ru-line); }

@@ -764,29 +764,6 @@ test('confidence check remembers the first answer and compares later', () => {
   assert.match(fresh.querySelector('.ru-cf-note').textContent, /couldn’t find your earlier answer/);
 });
 
-test('swipe cards: buttons and arrow keys answer, feedback each time, score at the end', () => {
-  const dom = mkdom();
-  const doc = dom.window.document;
-  const scores = [];
-  doc.addEventListener('riseup:score', (e) => scores.push(e.detail));
-  const node = comps.renderComponent(doc, { id: 'sw1', type: 'swipe', data: comps.TYPES.swipe.defaults() }, { static: true });
-  doc.body.appendChild(node);
-  const yesBtn = node.querySelector('.ru-sw-yes');
-  const noBtn = node.querySelector('.ru-sw-no');
-  noBtn.click(); // fire door: no (correct)
-  assert.match(node.querySelector('.ru-sw-fb').textContent, /Correct: Unsafe/);
-  return new Promise((r) => setTimeout(r, 5)).then(async () => {
-    node.querySelector('.ru-sw-card[tabindex]').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); // cable: yes, answered no (wrong)
-    assert.match(node.querySelector('.ru-sw-fb').textContent, /Not quite: Safe/);
-    await new Promise((r) => setTimeout(r, 5));
-    noBtn.click();
-    await new Promise((r) => setTimeout(r, 5));
-    yesBtn.click();
-    await new Promise((r) => setTimeout(r, 5));
-    assert.match(node.querySelector('.ru-sw-score').textContent, /3 of 4 correct/);
-    assert.deepEqual(scores, [{ id: 'sw1', score: 3, max: 4 }]);
-  });
-});
 
 test('checklist strikes through, persists, and syncs with the floating checklist', () => {
   const dom = mkdom();
@@ -1296,4 +1273,42 @@ test('course colour: greys on brand elements are ignored in favour of the real t
   const greyOnly = new JSDOM('<!doctype html><body><style>.g{background:rgb(120,120,120)}</style><div class="brand--background g">a</div></body>', { pretendToBeVisual: true });
   Object.defineProperty(greyOnly.window.HTMLElement.prototype, 'offsetParent', { get() { return this.parentNode; } });
   assert.equal(comps.pickAccent(greyOnly.window.document), '#787878', 'a course that really is grey keeps grey');
+});
+
+test('swipe cards: buttons, keys and feedback, pictures in three styles, score at the end', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-extra.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+  const doc = dom.window.document;
+  const def = comps.TYPES.swipe;
+  const scores = [];
+  doc.addEventListener('riseup:score', (e) => scores.push(e.detail));
+  for (const style of ['top', 'square', 'circle']) {
+    const d = Object.assign(def.defaults(), { imageStyle: style });
+    d.cards[0].image = 'https://example.com/a.png';
+    const node = comps.renderComponent(doc, { id: 'sw' + style, type: 'swipe', data: d }, { static: true });
+    assert.ok(node.querySelector('.ru-sw2-card.ru-sw2-img-' + style + '.has-pic img'), style);
+  }
+  const node = comps.renderComponent(doc, { id: 'sw1', type: 'swipe', data: def.defaults() }, { static: true });
+  doc.body.appendChild(node);
+  const fb = () => node.querySelector('.ru-sw2-fb');
+  assert.match(node.querySelector('.ru-sw2-card').textContent, /fire door/);
+  node.querySelector('.ru-sw2-no').click(); // card 1: correct answer is the left one
+  assert.ok(fb().classList.contains('is-right'));
+  assert.match(fb().textContent, /Correct: the answer is No/);
+  assert.match(fb().textContent, /Wedging them open/);
+  node.querySelector('.ru-sw2-next').click();
+  node.querySelector('.ru-sw2-card').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); // card 2 is Yes: wrong
+  assert.ok(fb().classList.contains('is-wrong'));
+  assert.match(fb().textContent, /Not quite: the answer is Yes/);
+  node.querySelector('.ru-sw2-next').click();
+  node.querySelector('.ru-sw2-no').click();
+  node.querySelector('.ru-sw2-next').click();
+  assert.match(fb().textContent, /You got 2 of 3 right/);
+  assert.deepEqual(scores.map((s) => [s.score, s.max]), [[2, 3]]);
+  // Older swipe blocks (answer left blank meant the right answer) keep working.
+  const old = comps.renderComponent(doc, { id: 'old', type: 'swipe', data: { cards: [{ text: 'A', feedback: '' }] } }, { static: true });
+  old.querySelector('.ru-sw2-yes').click();
+  assert.ok(old.querySelector('.ru-sw2-fb').classList.contains('is-right'));
 });
