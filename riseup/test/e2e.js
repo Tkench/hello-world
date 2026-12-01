@@ -127,6 +127,12 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await panel.locator('label.field', { hasText: 'Bar colour' }).locator('select').selectOption('dark');
   await panel.locator('summary', { hasText: 'Floating space' }).click();
   await panel.getByLabel('Show a floating space learners can move around').check();
+  await panel.locator('summary', { hasText: 'Lives and collectables' }).click();
+  await panel.getByLabel('Use lives in this course').check();
+  await panel.locator('label.field', { hasText: 'Icon' }).first().locator('select').waitFor();
+  await shot(page, '1b-lives');
+  await panel.getByLabel('Use lives in this course').uncheck();
+  await panel.locator('summary', { hasText: 'Floating space' }).click();
   await shot(page, '1-styles');
 
   // ---- Text
@@ -170,9 +176,9 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await libEntry.click();
   const pane = host.locator('.lib');
   await pane.locator('.lib-card').nth(2).waitFor();
-  assert.deepEqual(await pane.locator('.lib-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-riseup-type'))), ['stats', 'animtext', 'timeline', 'pagediv', 'btndiv', 'scrolldiv', 'swipe'], 'only the offered blocks are listed, design blocks then questions');
+  assert.deepEqual(await pane.locator('.lib-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-riseup-type'))), ['stats', 'animtext', 'timeline', 'pagediv', 'btndiv', 'scrolldiv', 'lifepickup', 'lifechallenge', 'swipe'], 'only the offered blocks are listed, design blocks then questions');
   assert.equal(await panel.count(), 0, 'the RiseUp panel stays closed');
-  await page.waitForFunction(() => { const imgs = document.querySelector('riseup-panel').shadowRoot.querySelectorAll('.lib-pic'); return imgs.length === 7 && Array.from(imgs).every((i) => i.complete && i.naturalWidth > 0); }); // menu pictures load
+  await page.waitForFunction(() => { const imgs = document.querySelector('riseup-panel').shadowRoot.querySelectorAll('.lib-pic'); return imgs.length === 9 && Array.from(imgs).every((i) => i.complete && i.naturalWidth > 0); }); // menu pictures load
   assert.equal(await pane.locator('.lib-search').count(), 1, 'a search box once there are more than six blocks');
   await page.waitForTimeout(400); // slide-out finished
   const box = await pane.boundingBox();

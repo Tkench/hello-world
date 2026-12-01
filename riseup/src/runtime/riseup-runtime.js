@@ -60,6 +60,7 @@
       style.id = STYLE_ID;
       (doc.head || doc.documentElement).appendChild(style);
     }
+    RU._livesLook = Object.assign({}, cfg.lives || {}); // collectables match the course's lives settings
     var theme = Object.assign({}, cfg.componentTheme || {});
     var matchCourse = theme.matchCourse !== false;
     // The theme colour seen while editing (saved with the course) wins, so Preview and the
@@ -180,6 +181,9 @@
     var widget = (RU.startWidget && cfg.widget && cfg.widget.enabled)
       ? RU.startWidget(doc, cfg.widget, { courseKey: courseKey(), components: cfg.components || [] })
       : null;
+    var lives = (RU.startLives && cfg.lives && cfg.lives.enabled)
+      ? RU.startLives(doc, cfg.lives, { courseKey: courseKey() })
+      : null;
     apply();
 
     return {
@@ -190,6 +194,7 @@
         if (nav) nav.stop();
         if (course) course.stop();
         if (widget) widget.stop();
+        if (lives) lives.stop();
         if (io) io.disconnect();
         mounted.forEach(function (m) {
           if (m.node && m.node.parentNode) m.node.parentNode.removeChild(m.node);

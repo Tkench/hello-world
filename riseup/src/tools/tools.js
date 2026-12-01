@@ -93,6 +93,7 @@
         componentsLayoutJs: await ownFile('src/shared/components-layout.js'),
         componentsDividersJs: await ownFile('src/shared/components-dividers.js'),
         widgetJs: await ownFile('src/shared/widget.js'),
+        livesJs: await ownFile('src/shared/lives.js'),
       };
       if ($('embed-fonts').checked && cfg.fonts.length) {
         status('zip-status', 'Downloading fonts…');

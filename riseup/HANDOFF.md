@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.23.0. For the proof of concept seven blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.24.0. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 
@@ -31,6 +31,7 @@ Next I'd like to: [write what you want next]
 - `src/content/panel-css.js`: all styles for those layers.
 - `src/shared/components*.js`, `course.js`, `nav.js`, `widget.js`: block types (`RU.TYPES`, each with label, kind, description, fields, defaults, render).
 - `src/shared/css.js`, `config.js`, `package.js`: styles, config defaults/migration, zip patching.
+- `src/shared/lives.js`: lives display, out-of-lives box, Collectable and Win or lose a life blocks.
 - `test/unit.test.js` (node:test + jsdom), `test/e2e.js` (Playwright with a stand-in Rise editor that mimics the real one), `test/e2e-safety.js`.
 
 ## Real Rise details learned so far
@@ -56,6 +57,6 @@ Bump `version` in `manifest.json`, update `README.md`, commit, `git push -u orig
 
 ## Open items
 
-- Proof of concept: Statistics, Animated text, Timeline, the three dividers (in `components-dividers.js`) and Swipe cards are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
+- Proof of concept: Statistics, Animated text, Timeline, the three dividers (in `components-dividers.js`) and Swipe cards are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Lives (`src/shared/lives.js`, Styles › Lives and collectables): a lives display plus the Collectable and Win or lose a life blocks; listens for `riseup:score` from RiseUp questions and `riseup:life` from collectables; state saved in the progress store under `lives`. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
 - Placement of blocks: inserts land where the library was opened when Rise's Paragraph option is found, otherwise at the end of the lesson.
 - Not yet checked in real Rise: how the Edit button and sidebar sit alongside Rise's own block controls; the published-course selectors in `css.js` and `nav.js`. A published Web export zip would help verify them.

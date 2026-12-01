@@ -1352,3 +1352,93 @@ test('dividers: every page, button and scroll-down style renders; buttons scroll
   assert.equal(st.querySelectorAll('.ru-dvx-step.is-done').length, 2);
   assert.equal(st.querySelectorAll('.ru-dvx-step.is-now').length, 1);
 });
+
+test('lives: collectables, challenges, losing lives and running out', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-more.js');
+  const lives = require('../src/shared/lives.js');
+  const make = () => {
+    const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, url: 'https://lms.example/c/' });
+    const w = dom.window;
+    w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }); // reduced motion: no waiting
+    return w;
+  };
+  const score = (w, id, s, max) => w.document.dispatchEvent(new w.CustomEvent('riseup:score', { detail: { id, score: s, max } }));
+  const mount = (w, type, id, data, key) => {
+    const n = comps.renderComponent(w.document, { id, type, data: Object.assign(comps.TYPES[type].defaults(), data || {}) }, { courseKey: key });
+    w.document.body.appendChild(n);
+    return n;
+  };
+
+  // Collect mode: a collectable counts once; a challenge before an activity wins or loses one.
+  let w = make();
+  mount(w, 'lifepickup', 'p1', { placement: 'inline' }, 'c1');
+  mount(w, 'lifechallenge', 'ch1', { stakes: 'both' }, 'c1');
+  mount(w, 'swipe', 'q1', {}, 'c1');
+  mount(w, 'swipe', 'q2', {}, 'c1');
+  let lv = lives.startLives(w.document, { enabled: true, mode: 'collect', max: 5 }, { courseKey: 'c1' });
+  assert.equal(lv.count, 0);
+  assert.equal(w.document.querySelectorAll('.ru-lv .ru-lv-ico, .ru-lv svg, .ru-lv > *').length > 0, true, 'display shows');
+  const item = w.document.querySelector('.ru-lf-item');
+  item.click(); item.click();
+  assert.equal(lv.count, 1, 'collected once');
+  assert.ok(w.document.querySelector('.ru-lf-card').classList.contains('is-got'));
+  score(w, 'q1', 3, 3);
+  assert.equal(lv.count, 2, 'challenge won');
+  assert.match(w.document.querySelector('.ru-lfc-result').textContent, /won/i);
+  score(w, 'q2', 0, 3);
+  assert.equal(lv.count, 2, 'wrong answers cost nothing in collect mode unless switched on');
+  score(w, 'q1', 0, 3);
+  assert.equal(lv.count, 2, 'a decided challenge stays decided');
+  lv.stop();
+  // Remembered on the device.
+  lv = lives.startLives(w.document, { enabled: true, mode: 'collect', max: 5 }, { courseKey: 'c1' });
+  assert.equal(lv.count, 2);
+  lv.stop();
+  assert.equal(w.document.querySelector('.ru-lv'), null, 'stop removes the display');
+
+  // Right answers can earn, and lives never go past the maximum.
+  w = make();
+  mount(w, 'swipe', 'a', {}, 'c2'); mount(w, 'swipe', 'b', {}, 'c2'); mount(w, 'swipe', 'c', {}, 'c2');
+  lv = lives.startLives(w.document, { enabled: true, mode: 'collect', max: 2, earnRight: true }, { courseKey: 'c2' });
+  score(w, 'a', 1, 1); score(w, 'a', 1, 1); score(w, 'b', 1, 1); score(w, 'c', 1, 1);
+  assert.equal(lv.count, 2);
+  lv.stop();
+
+  // Lose mode: each wrong activity costs one; at none, the out-of-lives box offers a refill.
+  w = make();
+  mount(w, 'swipe', 'x', {}, 'c3'); mount(w, 'swipe', 'y', {}, 'c3');
+  lv = lives.startLives(w.document, { enabled: true, mode: 'lose', start: 2, max: 3, icon: 'star' }, { courseKey: 'c3' });
+  assert.equal(lv.count, 2);
+  score(w, 'x', 0, 2);
+  assert.equal(lv.count, 1);
+  assert.equal(w.document.querySelector('.ru-lv-over'), null);
+  score(w, 'y', 1, 2);
+  assert.equal(lv.count, 0);
+  const over = w.document.querySelector('.ru-lv-over');
+  assert.ok(over, 'out of lives');
+  assert.match(over.textContent, /Out of stars/);
+  Array.from(over.querySelectorAll('button')).find((b) => /Refill/.test(b.textContent)).click();
+  assert.equal(lv.count, 2);
+  assert.equal(w.document.querySelector('.ru-lv-over'), null);
+  lv.stop();
+
+  // Switched off: nothing shows.
+  w = make();
+  lv = lives.startLives(w.document, { enabled: false }, { courseKey: 'c4' });
+  assert.equal(w.document.querySelector('.ru-lv'), null);
+  lv.stop();
+});
+
+test('lives blocks show in the editor without collecting anything', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/lives.js');
+  const doc = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true }).window.document;
+  const p = comps.renderComponent(doc, { id: 'p', type: 'lifepickup', data: comps.TYPES.lifepickup.defaults() }, { static: true });
+  assert.ok(p.querySelector('.ru-lf-item'));
+  const c = comps.renderComponent(doc, { id: 'c', type: 'lifechallenge', data: Object.assign(comps.TYPES.lifechallenge.defaults(), { stakes: 'win' }) }, { static: true });
+  assert.ok(c.querySelector('[data-riseup-chal]') || c.matches('[data-riseup-chal]'));
+  assert.equal(c.textContent.includes('−1') || c.textContent.includes('−1'), false, 'win-only shows no minus badge');
+});

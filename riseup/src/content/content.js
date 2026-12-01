@@ -436,6 +436,7 @@
           h('p', { class: 'empty' }, 'Appears in Preview and the published course. Learners can drag it anywhere; progress is kept on their device.'),
         ] : null,
       ]),
+      acc(T, 'lives', 'Lives and collectables', livesSection()),
       acc(T, 'buttons', 'Buttons', [
         field('Corner radius', numberInput(gs.buttonRadius, set('buttonRadius'), { min: 0, max: 64 })),
         field('Letter case', selectInput(gs.buttonTextTransform, TRANSFORM_OPTS, set('buttonTextTransform'))),
@@ -452,6 +453,33 @@
       acc(T, 'css', 'Custom CSS', [
         h('textarea', { class: 'code', spellcheck: false, value: gs.customCss || '', 'aria-label': 'Custom CSS', placeholder: '/* Applied in the editor and the published course */', oninput: (e) => set('customCss')(e.target.value) }),
       ]),
+    ];
+  }
+
+  /** Course settings for lives: what is collected, how many, how they show and what changes them. */
+  function livesSection() {
+    const lv = state.config.lives;
+    const set = (k, rerender) => (v) => { lv[k] = v; saveConfig(); applyMarksSoon(); if (rerender) panel.render(); };
+    return [
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(lv.enabled), onchange: (e) => { lv.enabled = e.target.checked; saveConfig(); panel.render(); } }), 'Use lives in this course'),
+      h('p', { class: 'empty' }, 'Learners see their lives on screen throughout the course. Add Collectable and Win or lose a life blocks from RiseUp blocks in the Block library.'),
+      lv.enabled ? [
+        field('Learners', selectInput(lv.mode, [['collect', 'Start with none and collect them'], ['lose', 'Start with some and can lose them']], (v) => { lv.mode = v; if (v === 'lose' && !lv.start) lv.start = 3; if (v === 'collect') lv.start = 0; saveConfig(); panel.render(); })),
+        lv.mode === 'lose' ? field('Lives at the start', numberInput(lv.start, (v) => set('start')(v === null ? 3 : v), { min: 1, max: 20 })) : null,
+        field('Most they can hold', numberInput(lv.max, (v) => set('max')(v === null ? 5 : v), { min: 1, max: 20 })),
+        field('What they collect', selectInput(lv.icon, RU.LIFE_ICONS, set('icon', true))),
+        lv.icon === 'image' ? [field('Your picture', imageInput(lv.image, set('image')), 'stack'), field('Its name', h('input', { type: 'text', value: lv.name || '', placeholder: 'life', oninput: (e) => { lv.name = e.target.value; saveConfig({ silent: true }); } }))] : null,
+        field('Display', selectInput(lv.display, [['row', 'Row of icons'], ['counter', 'Counter'], ['chip', 'Chip learners can drag']], set('display'))),
+        field('Corner', selectInput(lv.corner, [['tr', 'Top right'], ['tl', 'Top left'], ['br', 'Bottom right'], ['bl', 'Bottom left']], set('corner'))),
+        field('Label', h('input', { type: 'text', value: lv.title || '', placeholder: 'Lives', oninput: (e) => { lv.title = e.target.value; saveConfig({ silent: true }); } })),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(lv.earnRight), onchange: (e) => set('earnRight')(e.target.checked) }), 'Every activity answered fully right earns one'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: lv.mode === 'lose' || Boolean(lv.loseWrong), disabled: lv.mode === 'lose', onchange: (e) => set('loseWrong')(e.target.checked) }), 'Every activity with a wrong answer costs one'),
+        lv.mode === 'lose' ? [
+          field('When they run out', selectInput(lv.outActions, [['both', 'Offer Refill and Back to the start'], ['refill', 'Offer Refill only'], ['restart', 'Offer Back to the start only']], set('outActions'))),
+          field('Message', h('textarea', { rows: 2, value: lv.outText || '', placeholder: 'Have another look at this lesson, then try again.', oninput: (e) => { lv.outText = e.target.value; saveConfig({ silent: true }); } }), 'stack'),
+        ] : null,
+        h('p', { class: 'empty' }, 'Appears in Preview and the published course. Lives are kept on each learner’s device. Only RiseUp activities can win or lose lives; Rise’s own knowledge checks can’t be read.'),
+      ] : null,
     ];
   }
 
@@ -1284,6 +1312,7 @@
       return found || theme.courseAccent || '';
     }
     panel.refreshPreviewCss = () => {
+      RU._livesLook = Object.assign({}, state.config.lives); // collectables show the course's choice
       const theme = Object.assign({}, state.config.componentTheme);
       if (!theme.accent && theme.matchCourse !== false) theme.accent = courseAccent();
       previewStyle.textContent = RU.COMPONENT_CSS + '\n' + RU.themeCss(theme) +

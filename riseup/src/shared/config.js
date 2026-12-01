@@ -10,9 +10,9 @@
    * code, switched off, so courses that already use them keep working; add a
    * type's name here to offer it again.
    */
-  api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline', 'swipe', 'pagediv', 'btndiv', 'scrolldiv'];
+  api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline', 'swipe', 'pagediv', 'btndiv', 'scrolldiv', 'lifepickup', 'lifechallenge'];
   /** Menu pictures for blocks (inside the extension). */
-  api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp', swipe: 'images/blocks/swipe.webp', pagediv: 'images/blocks/pagediv.webp', btndiv: 'images/blocks/btndiv.webp', scrolldiv: 'images/blocks/scrolldiv.webp' };
+  api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp', swipe: 'images/blocks/swipe.webp', pagediv: 'images/blocks/pagediv.webp', btndiv: 'images/blocks/btndiv.webp', scrolldiv: 'images/blocks/scrolldiv.webp', lifepickup: 'images/blocks/lifepickup.webp', lifechallenge: 'images/blocks/lifechallenge.webp' };
   api.enabledBlocks = (types) => api.ENABLED_BLOCKS.filter((t) => types && types[t]).map((t) => [t, types[t]]);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RiseUp = Object.assign(root.RiseUp || {}, api);
@@ -55,6 +55,7 @@
       animation: { type: 'none', duration: 700 }, // scroll animation for blocks
       navigation: { layout: 'rise', style: 'light', progress: true, logo: '', title: '' }, // see nav.js
       widget: { enabled: false, tools: { score: true }, title: '' }, // floating space, see widget.js
+      lives: { enabled: false, mode: 'collect', start: 0, max: 5, icon: 'heart', image: '', name: '', display: 'row', corner: 'tr', earnRight: false, loseWrong: false, outActions: 'both', title: 'Lives', outText: '' }, // see lives.js
       startPage: { enabled: false, style: 'photo', eyebrow: '', title: '', subtitle: '', image: '', logo: '', bullets: '', duration: '', buttonText: 'Start course', startAt: '1' }, // see course.js
     };
   }
@@ -75,6 +76,7 @@
     out.navigation = Object.assign(base.navigation, (cfg && cfg.navigation) || {});
     out.startPage = Object.assign(base.startPage, (cfg && cfg.startPage) || {});
     out.widget = Object.assign(base.widget, (cfg && cfg.widget) || {});
+    out.lives = Object.assign(base.lives, (cfg && cfg.lives) || {});
     // Older settings chose one tool with `type`.
     if (cfg && cfg.widget && !cfg.widget.tools && cfg.widget.type) out.widget.tools = { [cfg.widget.type]: true };
     out.widget.tools = Object.assign({}, out.widget.tools);

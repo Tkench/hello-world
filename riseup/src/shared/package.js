@@ -48,6 +48,7 @@
       '<script src="riseup/nav.js"></script>',
       '<script src="riseup/course.js"></script>',
       '<script src="riseup/widget.js"></script>',
+      '<script src="riseup/lives.js"></script>',
       '<script src="riseup/riseup-runtime.js"></script>',
       END].join('\n');
     if (!/<\/head>/i.test(clean) || !/<\/body>/i.test(clean)) throw new Error('The course page has no </head> or </body> tag, so RiseUp could not add its styling.');
@@ -64,6 +65,7 @@
       animation: config.animation || { type: 'none' },
       navigation: config.navigation || { layout: 'rise' },
       widget: config.widget || { enabled: false },
+      lives: config.lives || { enabled: false },
       startPage: config.startPage || { enabled: false },
       blockSelector: deps.SELECTORS.block,
     };
@@ -105,7 +107,7 @@
       }
       return v;
     };
-    const config = Object.assign({}, rtConfig, { components: walk(rtConfig.components || []), navigation: walk(rtConfig.navigation || { layout: 'rise' }), componentTheme: walk(rtConfig.componentTheme || {}), startPage: walk(rtConfig.startPage || { enabled: false }) });
+    const config = Object.assign({}, rtConfig, { components: walk(rtConfig.components || []), navigation: walk(rtConfig.navigation || { layout: 'rise' }), componentTheme: walk(rtConfig.componentTheme || {}), startPage: walk(rtConfig.startPage || { enabled: false }), lives: walk(rtConfig.lives || { enabled: false }) });
     return { config, files };
   }
 
@@ -153,6 +155,7 @@
     zip.file(dir + 'riseup/components-layout.js', assets.componentsLayoutJs || '');
     zip.file(dir + 'riseup/components-dividers.js', assets.componentsDividersJs || '');
     zip.file(dir + 'riseup/widget.js', assets.widgetJs || '');
+    zip.file(dir + 'riseup/lives.js', assets.livesJs || '');
     zip.file(dir + 'riseup/riseup-runtime.js', assets.runtimeJs);
     zip.file(index, injectIntoHtml(html, { fontCssHref }));
     return { index, dir, fontsEmbedded: Boolean(assets.fontCss) };
