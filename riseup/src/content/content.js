@@ -660,6 +660,10 @@
       h('div', { class: 'howto-add' },
         h('strong', null, 'Adding a block'),
         h('p', null, 'In Rise, open the Block library (the + between blocks) and choose ', h('b', null, 'RiseUp blocks'), '. Pick a block and it\u2019s added to the lesson. Click a block in the lesson to change it here.')),
+      h('div', { class: 'howto-add' },
+        h('strong', null, 'Rise menu details'),
+        h('p', null, 'Records how Rise\u2019s Block library is laid out (its menu only, not your course) so RiseUp can fit in with it. Click the button, then open the Block library and click a category such as Divider within 30 seconds.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary(); } }, 'Copy Rise menu details')),
       h('div', { style: 'margin-top:14px' }, acc(T, 'look', 'Block look', [
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: theme.matchCourse !== false, onchange: (e) => { theme.matchCourse = e.target.checked; saveConfig(); panel.render(); } }), 'Match the course\u2019s colour, fonts and buttons'),
         h('p', { class: 'empty' }, theme.matchCourse !== false
@@ -1234,6 +1238,93 @@
     return '\n' + out.join('\n');
   }
 
+  // ================================================================ library details
+  /**
+   * "Copy Rise menu details": watches Rise's Block library for a short while and
+   * records how its menus are built (element names, classes, roles and labels of
+   * Rise's own menu only, never lesson content), so RiseUp blocks can later be
+   * placed inside Rise's own categories. It only reads; it changes nothing.
+   */
+  const LIB_WATCH_MS = 30000;
+  function libraryOutline() {
+    const side = document.querySelector(RISE_UI.library);
+    if (!side) return null;
+    const lines = [];
+    const attrs = (el) => {
+      const a = [];
+      for (const n of ['role', 'aria-label', 'aria-selected', 'aria-expanded', 'aria-current', 'alt', 'title', 'type']) {
+        const v = el.getAttribute(n);
+        if (v !== null && v !== '') a.push(n + '="' + v.slice(0, 40) + '"');
+      }
+      const data = Array.from(el.attributes).filter((x) => x.name.startsWith('data-') && x.name !== 'data-riseup-ignore').map((x) => x.name + (x.value && x.value.length < 30 ? '="' + x.value + '"' : ''));
+      return a.concat(data.slice(0, 4)).join(' ');
+    };
+    const walk = (el, depth) => {
+      if (lines.length >= 700 || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel')) return;
+      const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 5).join('.') : '';
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50);
+      const r = el.getBoundingClientRect();
+      const size = r.width || r.height ? ' ' + Math.round(r.width) + 'x' + Math.round(r.height) : ' hidden';
+      const at = attrs(el);
+      lines.push('  '.repeat(Math.min(depth, 20)) + el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (at ? ' [' + at + ']' : '') + size + (own ? ' "' + own + '"' : ''));
+      if (/^svg$/i.test(el.tagName)) return;
+      for (const c of el.children) if (!/^(path|g|style|script|defs|use|circle|rect|line|polyline|polygon|clipPath|linearGradient|stop|mask)$/i.test(c.tagName)) walk(c, depth + 1);
+    };
+    walk(side, 0);
+    if (lines.length >= 700) lines.push('(cut short)');
+    return lines.join('\n');
+  }
+
+  let libWatch = null;
+  function watchLibrary() {
+    if (libWatch) return;
+    const shots = [];
+    let last = '';
+    const take = () => {
+      const o = libraryOutline();
+      if (!o || o === last) return;
+      last = o;
+      const sel = document.querySelector(RISE_UI.library + ' [aria-selected="true"], ' + RISE_UI.library + ' [aria-current="true"], ' + RISE_UI.library + ' .is-active, ' + RISE_UI.library + ' .active');
+      shots.push({ at: ((Date.now() - started) / 1000).toFixed(1) + 's', selected: sel ? (sel.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) : '', outline: o });
+      if (shots.length > 6) shots.splice(1, 1); // keep the first view and the latest ones
+    };
+    const started = Date.now();
+    let timer = 0;
+    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(take, 400); });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'aria-current'] });
+    const tick = setInterval(() => {
+      const left = Math.max(0, Math.ceil((LIB_WATCH_MS - (Date.now() - started)) / 1000));
+      panel.toast('Recording Rise’s menu for ' + left + 's. Open the Block library and click a category, such as Divider. ' + (shots.length ? shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' recorded.' : 'Nothing recorded yet.'), '', [['Finish now', () => finish()]]);
+    }, 1000);
+    const stopAt = setTimeout(() => finish(), LIB_WATCH_MS);
+    libWatch = { finish };
+    take();
+    function finish() {
+      if (!libWatch) return;
+      clearTimeout(timer); take();
+      obs.disconnect(); clearInterval(tick); clearTimeout(stopAt);
+      libWatch = null;
+      if (!shots.length) {
+        panel.toast('Rise’s Block library wasn’t open, so nothing was recorded. Try again and open the library (the + between blocks) while it records.', 'error', [['Try again', () => watchLibrary()]], 12000);
+        return;
+      }
+      const report = 'RiseUp menu report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + new Date().toISOString().slice(0, 16) + ', window ' + innerWidth + 'x' + innerHeight + ')\n' +
+        shots.map((s, i) => '\n=== View ' + (i + 1) + ' at ' + s.at + (s.selected ? ' (selected: ' + s.selected + ')' : '') + '\n' + s.outline).join('\n');
+      panel.toast('Recorded ' + shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' of Rise’s menu. Copy the details and paste them into your message.', 'ok',
+        [['Copy details', () => copyReport(report, 'riseup-menu-report.txt')]]);
+    }
+  }
+  async function copyReport(text, file) {
+    try { await navigator.clipboard.writeText(text); panel.toast('Details copied. Paste them into your message.', 'ok', null, 8000); }
+    catch (e) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      a.download = file;
+      document.documentElement.appendChild(a); a.click(); a.remove();
+      panel.toast('Copying was blocked, so the details were downloaded as ' + file + '.', 'ok', null, 10000);
+    }
+  }
+
   // ================================================================ backup
   /** Download every course's RiseUp settings and blocks as one file. */
   async function backupAll() {
@@ -1324,6 +1415,8 @@
     let tab = 'styles';
     let statusMsg = { text: '', kind: '' };
     const TABS = [['styles', 'Styles', stylesTab], ['text', 'Text', textTab], ['blocks', 'Blocks', blocksTab], ['find', 'Find', findTab], ['colors', 'Colours', colorsTab]];
+
+    panel.closePanel = () => { open = false; panel.render(); };
 
     panel.status = (text, kind) => {
       statusMsg = { text, kind: kind || '' };

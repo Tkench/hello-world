@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.24.0. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.24.1. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 
@@ -40,6 +40,7 @@ Next I'd like to: [write what you want next]
 - Rise's Text options are not inside the category list; RiseUp looks for a visible "Paragraph" option anywhere outside the lesson.
 - Lesson blocks: `.blocks-renderer__item[data-block-id]` (virtualized: `data-virtualized="mounted"`); text editors are TipTap `.tiptap.ProseMirror[contenteditable=true]`. Each text block's toolbar also says "Paragraph" (excluded).
 - The quick-add row (`.block-shortcut__block[aria-label="Text"]`) isn't on the page while the library is open in a longer lesson; RiseUp scrolls to the end and closes the library to get it.
+- Planned: RiseUp blocks inside Rise's own categories (e.g. dividers under Divider), as an optional setting with the RiseUp blocks entry kept as a fallback. Waiting on a menu report from real Rise (Blocks tab › Copy Rise menu details) to learn how an open category is built.
 - If an insert fails, the toast's **Copy details** button gives a step-by-step report; that's the best way to diagnose real-Rise problems.
 
 ## Routine

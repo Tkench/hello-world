@@ -162,11 +162,29 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
 
   // ---- Blocks: added only from Rise's Block library; the panel is for editing.
   await panel.getByRole('tab', { name: 'Blocks' }).click();
-  await panel.locator('.howto-add').waitFor();
+  await panel.locator('.howto-add').first().waitFor();
   assert.equal(await panel.locator('.tile').count(), 0, 'no gallery in the panel');
   assert.equal(await panel.locator('.code-box').count(), 0, 'no codes to copy');
   await shot(page, '3-blocks-tab');
-  await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
+  // "Copy Rise menu details" records the Block library's layout (read only).
+  await panel.getByRole('button', { name: 'Copy Rise menu details' }).click();
+  assert.equal(await panel.count(), 0, 'the panel gets out of the way while recording');
+  const toast = host.locator('.toast');
+  await toast.filter({ hasText: 'Recording Rise' }).waitFor();
+  await toast.getByRole('button', { name: 'Finish now' }).click();
+  await toast.filter({ hasText: 'Recorded 1 view' }).waitFor();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await toast.getByRole('button', { name: 'Copy details' }).click();
+  await toast.filter({ hasText: /Details copied|downloaded/ }).waitFor();
+  const report = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  if (process.env.SHOW_REPORT) console.log(report.slice(0, 1500));
+  if (report) {
+    assert.match(report, /RiseUp menu report/);
+    assert.match(report, /ul\.block-wizard__list \[role="list"\]/, 'report outlines the category list');
+    assert.ok(!report.includes('RiseUp blocks'), 'RiseUp\'s own entry is left out');
+    assert.ok(!/Acme/.test(report), 'nothing from the lesson');
+  }
+  await host.locator('.toast-x').click();
 
   // "RiseUp blocks" sits at the top of Rise's Block library; its list slides out beside the library.
   const libEntry = page.locator('#blocks-sidebar .riseup-lib-item button');
