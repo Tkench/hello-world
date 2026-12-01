@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RiseUp",
-  "version": "0.22.1",
+  "version": "0.23.0",
   "description": "Design templates, interactive blocks, animation, styling, find and replace, and colour tools for Articulate Rise 360.",
   "minimum_chrome_version": "105",
   "icons": {
@@ -47,6 +47,7 @@
         "src/shared/components-more.js",
         "src/shared/components-extra.js",
         "src/shared/components-layout.js",
+        "src/shared/components-dividers.js",
         "src/shared/nav.js",
         "src/shared/course.js",
         "src/shared/widget.js",

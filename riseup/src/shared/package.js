@@ -44,6 +44,7 @@
       '<script src="riseup/components-more.js"></script>',
       '<script src="riseup/components-extra.js"></script>',
       '<script src="riseup/components-layout.js"></script>',
+      '<script src="riseup/components-dividers.js"></script>',
       '<script src="riseup/nav.js"></script>',
       '<script src="riseup/course.js"></script>',
       '<script src="riseup/widget.js"></script>',
@@ -150,6 +151,7 @@
     zip.file(dir + 'riseup/components-more.js', assets.componentsMoreJs || '');
     zip.file(dir + 'riseup/components-extra.js', assets.componentsExtraJs || '');
     zip.file(dir + 'riseup/components-layout.js', assets.componentsLayoutJs || '');
+    zip.file(dir + 'riseup/components-dividers.js', assets.componentsDividersJs || '');
     zip.file(dir + 'riseup/widget.js', assets.widgetJs || '');
     zip.file(dir + 'riseup/riseup-runtime.js', assets.runtimeJs);
     zip.file(index, injectIntoHtml(html, { fontCssHref }));

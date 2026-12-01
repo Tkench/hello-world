@@ -1312,3 +1312,43 @@ test('swipe cards: buttons, keys and feedback, pictures in three styles, score a
   old.querySelector('.ru-sw2-yes').click();
   assert.ok(old.querySelector('.ru-sw2-fb').classList.contains('is-right'));
 });
+
+test('dividers: every page, button and scroll-down style renders; buttons scroll to the next block or open a link', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  require('../src/shared/components-dividers.js');
+  const dom = new JSDOM('<!doctype html><body><main><section data-block-id="a" id="a"></section><section data-block-id="b" id="b">next</section></main></body>', { pretendToBeVisual: true });
+  const doc = dom.window.document;
+  for (const type of ['pagediv', 'btndiv', 'scrolldiv']) {
+    const styles = comps.TYPES[type].fields[0].options.map((o) => o[0]);
+    assert.equal(styles.length, { pagediv: 12, btndiv: 10, scrolldiv: 20 }[type], type);
+    for (const style of styles) {
+      const node = comps.renderComponent(doc, { id: type + style, type, data: Object.assign(comps.TYPES[type].defaults(), { style }) }, { static: true });
+      const dv = node.querySelector('.ru-dvx');
+      assert.ok(dv && dv.classList.contains('is-in') && dv.classList.contains('is-still'), type + ' ' + style + ' shows still in the editor');
+    }
+  }
+  // Scroll-down text and button label appear; clicking goes to the next block.
+  let scrolledTo = null;
+  dom.window.HTMLElement.prototype.scrollIntoView = function () { scrolledTo = this.id; };
+  dom.window.HTMLElement.prototype.getClientRects = function () { return [1]; };
+  const sd = comps.renderComponent(doc, { id: 'sd', type: 'scrolldiv', data: { style: 'mouse', text: 'Keep going' } }, { static: true });
+  doc.getElementById('a').appendChild(sd);
+  assert.match(sd.textContent, /Keep going/);
+  sd.querySelector('.ru-dvx-scrollbtn').click();
+  assert.equal(scrolledTo, 'b');
+  scrolledTo = null;
+  const bd = comps.renderComponent(doc, { id: 'bd', type: 'btndiv', data: { style: 'split', label: 'Next topic' } }, { static: true });
+  doc.getElementById('a').appendChild(bd);
+  bd.querySelector('.ru-dvx-btn').click();
+  assert.equal(scrolledTo, 'b');
+  const link = comps.renderComponent(doc, { id: 'lk', type: 'btndiv', data: { label: 'Read more', action: 'link', url: 'https://example.com/policy' } }, { static: true });
+  assert.equal(link.querySelector('a.ru-dvx-btn').getAttribute('href'), 'https://example.com/policy');
+  const bad = comps.renderComponent(doc, { id: 'bad', type: 'btndiv', data: { action: 'link', url: 'javascript:alert(1)' } }, { static: true });
+  assert.ok(bad.querySelector('button.ru-dvx-btn'), 'unsafe links fall back to scrolling');
+  // Progress steps: how many are done.
+  const st = comps.renderComponent(doc, { id: 'st', type: 'pagediv', data: { style: 'steps', steps: 5, current: 3 } }, { static: true });
+  assert.equal(st.querySelectorAll('.ru-dvx-step').length, 5);
+  assert.equal(st.querySelectorAll('.ru-dvx-step.is-done').length, 2);
+  assert.equal(st.querySelectorAll('.ru-dvx-step.is-now').length, 1);
+});

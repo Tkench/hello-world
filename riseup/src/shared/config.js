@@ -10,9 +10,9 @@
    * code, switched off, so courses that already use them keep working; add a
    * type's name here to offer it again.
    */
-  api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline', 'swipe'];
+  api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline', 'swipe', 'pagediv', 'btndiv', 'scrolldiv'];
   /** Menu pictures for blocks (inside the extension). */
-  api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp', swipe: 'images/blocks/swipe.webp' };
+  api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp', swipe: 'images/blocks/swipe.webp', pagediv: 'images/blocks/pagediv.webp', btndiv: 'images/blocks/btndiv.webp', scrolldiv: 'images/blocks/scrolldiv.webp' };
   api.enabledBlocks = (types) => api.ENABLED_BLOCKS.filter((t) => types && types[t]).map((t) => [t, types[t]]);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RiseUp = Object.assign(root.RiseUp || {}, api);
