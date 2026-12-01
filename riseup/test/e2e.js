@@ -171,8 +171,11 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   assert.equal(await panel.count(), 0, 'the panel gets out of the way while recording');
   const toast = host.locator('.toast');
   await toast.filter({ hasText: 'Recording Rise' }).waitFor();
+  // A category's options open beside the library, outside its list (as in real Rise).
+  await page.evaluate(() => { const d = document.createElement('div'); d.className = 'stand-in-secondary'; d.style.cssText = 'position:fixed;left:300px;top:0;width:200px;height:300px;background:#fafafa'; d.innerHTML = '<ul><li><button type="button" class="stand-in-option">Dotted line</button></li></ul>'; document.body.appendChild(d); });
+  await page.waitForTimeout(800);
   await toast.getByRole('button', { name: 'Finish now' }).click();
-  await toast.filter({ hasText: 'Recorded 1 view' }).waitFor();
+  await toast.filter({ hasText: /Recorded 2 views/ }).waitFor();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await toast.getByRole('button', { name: 'Copy details' }).click();
   await toast.filter({ hasText: /Details copied|downloaded/ }).waitFor();
@@ -183,8 +186,10 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
     assert.match(report, /ul\.block-wizard__list \[role="list"\]/, 'report outlines the category list');
     assert.ok(!report.includes('RiseUp blocks'), 'RiseUp\'s own entry is left out');
     assert.ok(!/Acme/.test(report), 'nothing from the lesson');
+    assert.match(report, /Appeared at: body[\s\S]*stand-in-option[^\n]*"Dotted line"/, 'records what opens beside the library');
   }
   await host.locator('.toast-x').click();
+  await page.evaluate(() => document.querySelector('.stand-in-secondary').remove());
 
   // "RiseUp blocks" sits at the top of Rise's Block library; its list slides out beside the library.
   const libEntry = page.locator('#blocks-sidebar .riseup-lib-item button');

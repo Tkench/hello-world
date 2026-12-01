@@ -1246,9 +1246,10 @@
    * placed inside Rise's own categories. It only reads; it changes nothing.
    */
   const LIB_WATCH_MS = 30000;
-  function libraryOutline() {
-    const side = document.querySelector(RISE_UI.library);
+  function libraryOutline(root, budget) {
+    const side = root || document.querySelector(RISE_UI.library);
     if (!side) return null;
+    const max = budget || 700;
     const lines = [];
     const attrs = (el) => {
       const a = [];
@@ -1260,7 +1261,7 @@
       return a.concat(data.slice(0, 4)).join(' ');
     };
     const walk = (el, depth) => {
-      if (lines.length >= 700 || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel')) return;
+      if (lines.length >= max || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel')) return;
       const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 5).join('.') : '';
       const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50);
       const r = el.getBoundingClientRect();
@@ -1271,7 +1272,7 @@
       for (const c of el.children) if (!/^(path|g|style|script|defs|use|circle|rect|line|polyline|polygon|clipPath|linearGradient|stop|mask)$/i.test(c.tagName)) walk(c, depth + 1);
     };
     walk(side, 0);
-    if (lines.length >= 700) lines.push('(cut short)');
+    if (lines.length >= max) lines.push('(cut short)');
     return lines.join('\n');
   }
 
@@ -1280,8 +1281,26 @@
     if (libWatch) return;
     const shots = [];
     let last = '';
+    // Things Rise adds to the page while recording (a category's options open
+    // beside the library, not inside it), outside the lesson and RiseUp.
+    const added = new Set();
+    const LESSON = '.lesson-blocks__canvas, .blocks-renderer__item, riseup-panel, [data-riseup-ignore]';
+    const path = (el) => { const out = []; for (let e = el.parentElement; e && e !== document.body && out.length < 8; e = e.parentElement) out.unshift(describe(e)); return out.join(' > ') || 'body'; };
+    const extras = () => {
+      const side = document.querySelector(RISE_UI.library);
+      const roots = Array.from(added).filter((e) => e.isConnected && !(side && side.contains(e)) && !e.closest(LESSON) && e.getClientRects().length &&
+        !Array.from(added).some((o) => o !== e && o.isConnected && o.contains(e)));
+      roots.sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return rb.width * rb.height - ra.width * ra.height; });
+      const portal = document.querySelector('#portal');
+      const parts = [];
+      if (side) parts.push('Library sits in: ' + path(side));
+      if (portal) for (const c of portal.children) if (!c.contains(side)) parts.push('Also in #portal:\n' + libraryOutline(c, 250));
+      for (const r of roots.slice(0, 3)) parts.push('Appeared at: ' + path(r) + '\n' + libraryOutline(r, 300));
+      return parts.join('\n\n');
+    };
     const take = () => {
-      const o = libraryOutline();
+      const base = libraryOutline();
+      const o = base ? base + '\n\n--- outside the library\n' + (extras() || '(nothing new)') : null;
       if (!o || o === last) return;
       last = o;
       const sel = document.querySelector(RISE_UI.library + ' [aria-selected="true"], ' + RISE_UI.library + ' [aria-current="true"], ' + RISE_UI.library + ' .is-active, ' + RISE_UI.library + ' .active');
@@ -1290,7 +1309,10 @@
     };
     const started = Date.now();
     let timer = 0;
-    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(take, 400); });
+    const obs = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1 && added.size < 400) added.add(n);
+      clearTimeout(timer); timer = setTimeout(take, 400);
+    });
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'aria-current'] });
     const tick = setInterval(() => {
       const left = Math.max(0, Math.ceil((LIB_WATCH_MS - (Date.now() - started)) / 1000));
