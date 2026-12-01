@@ -228,7 +228,7 @@
   let libFrame = 0;
   const libObserver = new MutationObserver(() => {
     if (libFrame) return;
-    libFrame = requestAnimationFrame(() => { libFrame = 0; ensureLibraryEntry(); });
+    libFrame = requestAnimationFrame(() => { libFrame = 0; ensureLibraryEntry(); ensureCategoryItems(); });
   });
   const observer = new MutationObserver((records) => {
     if (records.every((r) => panel.host && panel.host.contains(r.target))) return;
@@ -660,6 +660,12 @@
       h('div', { class: 'howto-add' },
         h('strong', null, 'Adding a block'),
         h('p', null, 'In Rise, open the Block library (the + between blocks) and choose ', h('b', null, 'RiseUp blocks'), '. Pick a block and it\u2019s added to the lesson. Click a block in the lesson to change it here.')),
+      h('label', { class: 'check', style: 'margin-top:10px' }, h('input', { type: 'checkbox', checked: state.settings.inCategories !== false, onchange: (e) => {
+        state.settings.inCategories = e.target.checked;
+        store.set({ 'riseup:settings': state.settings });
+        if (!e.target.checked) document.querySelectorAll('.' + CAT_ITEM_CLASS).forEach((el) => el.remove());
+        else ensureCategoryItems();
+      } }), 'Also show RiseUp blocks in Rise\u2019s categories (for example the dividers under Divider)'),
       h('div', { class: 'howto-add' },
         h('strong', null, 'Rise menu details'),
         h('p', null, 'Records how Rise\u2019s Block library is laid out (its menu only, not your course) so RiseUp can fit in with it. Click the button, then open the Block library and click a category such as Divider within 30 seconds.'),
@@ -1048,6 +1054,70 @@
     li.setAttribute('data-riseup-ignore', '');
     li.appendChild(btn);
     list.insertBefore(li, list.firstChild);
+  }
+
+  /**
+   * RiseUp blocks inside Rise's own categories: when a category such as Divider is
+   * open, its options show in #portal .secondary-sidebar as a list of picture cards
+   * (.blocks-group__list > li.blocks-group__item > button.blocks-group__link with
+   * span.blocks-group__label and img.blocks-group__img). RiseUp adds its matching
+   * blocks to the end of that list, marked RiseUp. It only adds; if Rise's menu
+   * isn't found nothing happens, and the RiseUp blocks entry stays as the fallback.
+   */
+  const CAT_ITEM_CLASS = 'riseup-cat-item';
+  let catAdds = [];
+  let catStopped = false;
+  function ensureCategoryItems() {
+    if (!IS_TOP || catStopped || !state.settings.enabled || state.settings.inCategories === false || !RU.CATEGORY_BLOCKS) return;
+    const active = document.querySelector(RISE_UI.library + ' .block-wizard__link--active');
+    const list = document.querySelector('.secondary-sidebar--open .blocks-group:not(.blocks-group--leave) .blocks-group__list');
+    if (!active || !list) return;
+    const cat = active.textContent.replace(/\s+/g, ' ').trim();
+    const offered = RU.enabledBlocks(RU.TYPES).map(([t]) => t);
+    const types = (RU.CATEGORY_BLOCKS[cat] || []).filter((t) => offered.includes(t));
+    const mine = list.querySelectorAll('.' + CAT_ITEM_CLASS);
+    if (mine.length && mine[0].getAttribute('data-riseup-cat') === cat) return;
+    mine.forEach((el) => el.remove());
+    if (!types.length) return;
+    // Safety brake: if Rise keeps removing them, stop adding them.
+    const now = Date.now();
+    catAdds = catAdds.filter((t) => now - t < 10000);
+    catAdds.push(now);
+    if (catAdds.length > 15) { catStopped = true; return; }
+    for (const type of types) {
+      const def = RU.TYPES[type];
+      const badge = document.createElement('span');
+      badge.textContent = 'RiseUp';
+      badge.style.cssText = 'display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;background:linear-gradient(45deg,#f04f4d,#ffa34a);color:#fff;font:700 10px/1.4 Poppins,system-ui,sans-serif;letter-spacing:.02em;vertical-align:2px';
+      const label = document.createElement('span');
+      label.className = 'blocks-group__label';
+      label.append(document.createTextNode(def.label), badge);
+      const img = document.createElement('img');
+      img.className = 'blocks-group__img';
+      img.alt = '';
+      img.draggable = false;
+      img.src = chrome.runtime.getURL(RU.categoryImage(type));
+      img.style.cssText = 'width:270px;max-width:100%;height:auto;aspect-ratio:3/2';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'blocks-group__link';
+      btn.setAttribute('aria-label', def.label + ' (RiseUp block)');
+      btn.append(label, img);
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        insertTarget = 'library';
+        if (panel.pickFromLibrary) panel.pickFromLibrary(type);
+      });
+      const li = document.createElement('li');
+      li.className = 'blocks-group__item ' + CAT_ITEM_CLASS;
+      li.setAttribute('role', 'listitem');
+      li.setAttribute('data-riseup-ignore', '');
+      li.setAttribute('data-riseup-cat', cat);
+      li.setAttribute('data-riseup-type', type);
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
   }
 
   /** Rise's "Paragraph" choice once the library's Text category is open (any clickable element labelled Paragraph). */
@@ -1631,6 +1701,7 @@
         body].filter(Boolean));
     }
 
+    panel.pickFromLibrary = (type) => pickFromLibrary(type);
     async function pickFromLibrary(type) {
       const def = RU.TYPES[type];
       // New blocks start with no background; authors can choose the course default or their own in Style.

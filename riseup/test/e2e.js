@@ -41,7 +41,8 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
 <div class="blocks-sidebar__header"><h2 class="blocks-sidebar__heading">Block library</h2><button class="blocks-sidebar__close" aria-label="Close" type="button">x</button></div><div class="block-wizard__list-container"><ul class="block-wizard__list" role="list">
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" type="button"><div class="block-wizard__icon"></div>Magic text import</button></li>
 <li class="block-wizard__item" role="listitem"><button class="block-wizard__link" id="lib-text" type="button"><div class="block-wizard__icon"></div>Text</button></li>
-</ul></div></div></div><div class="blocks-flyout" id="text-options" hidden><div role="button" tabindex="0" id="opt-paragraph"><img alt=""><span>Paragraph</span></div><div role="button" tabindex="0"><span>Paragraph with heading</span></div></div></div>
+<li class="block-wizard__item" role="listitem"><button class="block-wizard__link" id="lib-divider" type="button"><div class="block-wizard__icon"></div>Divider</button></li>
+</ul></div></div></div><div class="secondary-sidebar" id="secondary"><div class="secondary-sidebar__container"><div id="secondary-body"></div></div></div><div class="blocks-flyout" id="text-options" hidden><div role="button" tabindex="0" id="opt-paragraph"><img alt=""><span>Paragraph</span></div><div role="button" tabindex="0"><span>Paragraph with heading</span></div></div></div>
 <script>
   let n = 0;
   function newBlock() {
@@ -57,7 +58,19 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   shortcutRow.remove();
   document.querySelector('.blocks-sidebar__close').addEventListener('click', () => { document.getElementById('portal').hidden = true; document.body.appendChild(shortcutRow); });
   window.openLibrary = () => { document.getElementById('portal').hidden = false; shortcutRow.remove(); };
-  document.getElementById('lib-text').addEventListener('click', () => { document.getElementById('text-options').hidden = false; });
+  // Like Rise: a category's options open in a second panel beside the library.
+  const secondary = document.getElementById('secondary');
+  const setActive = (b) => document.querySelectorAll('.block-wizard__link').forEach((x) => x.classList.toggle('block-wizard__link--active', x === b));
+  const closeSecondary = () => { secondary.className = 'secondary-sidebar'; document.getElementById('secondary-body').replaceChildren(); };
+  document.getElementById('lib-divider').addEventListener('click', (e) => {
+    setActive(e.currentTarget);
+    document.getElementById('text-options').hidden = true;
+    secondary.className = 'secondary-sidebar secondary-sidebar--open secondary-sidebar--secondaryOpen';
+    secondary.style.cssText = 'position:fixed;top:0;left:300px;width:330px;height:100vh;overflow:auto;background:#fff;z-index:10';
+    document.getElementById('secondary-body').innerHTML = '<div class="blocks-group"><ul class="blocks-group__list" role="list">' +
+      ['Continue', 'Divider', 'Numbered divider', 'Spacer'].map((t) => '<li class="blocks-group__item" role="listitem"><button class="blocks-group__link" type="button" style="display:block;width:100%;padding:12px 30px;border:0;background:none;text-align:left"><span class="blocks-group__label" style="display:block;font:14px sans-serif;margin-bottom:6px">' + t + '</span><img class="blocks-group__img" alt="" style="width:270px;height:180px;background:#eee;display:block"></button></li>').join('') + '</ul></div>';
+  });
+  document.getElementById('lib-text').addEventListener('click', (e) => { setActive(e.currentTarget); closeSecondary(); document.getElementById('text-options').hidden = false; });
   document.getElementById('opt-paragraph').addEventListener('click', () => {
     document.getElementById('text-options').hidden = true;
     const b1 = document.querySelector('[data-block-id="b1"]');
@@ -218,6 +231,39 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await pane.waitFor({ state: 'hidden' });
   assert.ok(await page.locator('#text-options').isVisible(), 'Rise\'s Text options stay open, as in real Rise');
 
+  // RiseUp blocks also show inside Rise's own categories, marked RiseUp, after Rise's own.
+  await page.locator('#lib-divider').click();
+  const catItems = page.locator('.secondary-sidebar--open .riseup-cat-item');
+  await catItems.nth(2).waitFor();
+  assert.deepEqual(await page.locator('.secondary-sidebar--open .blocks-group__label').evaluateAll((els) => els.map((e) => e.textContent)),
+    ['Continue', 'Divider', 'Numbered divider', 'Spacer', 'Page dividerRiseUp', 'Button dividerRiseUp', 'Scroll-down dividerRiseUp']);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('.riseup-cat-item img')).every((i) => i.complete && i.naturalWidth === 540 && Math.round(i.getBoundingClientRect().width) === 270));
+  await catItems.last().scrollIntoViewIfNeeded();
+  await shot(page, '5e-in-category');
+  {
+    const n = await page.locator('[data-block-id^="new"]').count();
+    await catItems.filter({ hasText: 'Page divider' }).locator('button').click();
+    const t = host.locator('.toast.ok', { hasText: /Page divider added/ });
+    await t.waitFor();
+    assert.equal(await page.locator('[data-block-id^="new"]').count(), n + 1, 'added from inside Rise\'s category');
+    await host.locator('.toast-x').click();
+  }
+  // Switched off in the Blocks tab: they go, and don't come back.
+  await page.evaluate(() => window.openLibrary());
+  await page.locator('#lib-divider').click();
+  await catItems.first().waitFor();
+  await launcher.click();
+  await panel.getByRole('tab', { name: 'Blocks' }).click();
+  await panel.getByLabel(/Also show RiseUp blocks in Rise/).uncheck();
+  assert.equal(await catItems.count(), 0);
+  await page.locator('#lib-divider').click({ force: true });
+  await page.waitForTimeout(300);
+  assert.equal(await catItems.count(), 0, 'stays off');
+  await panel.getByLabel(/Also show RiseUp blocks in Rise/).check();
+  await catItems.first().waitFor();
+  await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
+  await page.locator('#lib-text').click();
+
   // Pick a block: it's added to the lesson and RiseUp's editor opens on it.
   const newBlocks = page.locator('[data-block-id^="new"]');
   const drawer = host.locator('.drawer');
@@ -291,7 +337,7 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await launcher.click();
   await panel.getByRole('tab', { name: 'Blocks' }).click();
   if (await panel.getByRole('button', { name: '← All blocks' }).count()) await panel.getByRole('button', { name: '← All blocks' }).click();
-  assert.equal(await panel.locator('.item').count(), 3, 'the failed block isn\'t kept');
+  assert.equal(await panel.locator('.item').count(), 4, 'the failed block isn\'t kept');
 
   // Blocks that are switched off in the menu still work in courses that already use them.
   await sw.evaluate(async () => {
@@ -408,7 +454,7 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await tools.click('#backup-all');
   const backupPath = await (await bdl).path();
   const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
-  assert.equal(backup.courses.TESTCOURSE123.components.length, 5);
+  assert.equal(backup.courses.TESTCOURSE123.components.length, 6);
   tools.once('dialog', (d) => d.accept());
   await tools.click('#delete');
   await tools.locator('#backup-status', { hasText: 'Deleted' }).waitFor();
@@ -416,7 +462,7 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   tools.once('dialog', (d) => d.accept());
   await tools.setInputFiles('#restore-input', backupPath);
   await tools.locator('#backup-status', { hasText: 'Restored 1 course' }).waitFor();
-  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 5);
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('riseup:course:TESTCOURSE123'))['riseup:course:TESTCOURSE123'].components.length), 6);
 
   // Open the published course from disk: blocks work without the extension.
   const dir = path.join(profile, 'unzipped');

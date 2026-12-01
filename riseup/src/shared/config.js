@@ -13,6 +13,9 @@
   api.ENABLED_BLOCKS = ['stats', 'animtext', 'timeline', 'swipe', 'pagediv', 'btndiv', 'scrolldiv', 'lifepickup', 'lifechallenge'];
   /** Menu pictures for blocks (inside the extension). */
   api.BLOCK_IMAGES = { stats: 'images/blocks/stats.webp', animtext: 'images/blocks/animtext.webp', timeline: 'images/blocks/timeline.webp', swipe: 'images/blocks/swipe.webp', pagediv: 'images/blocks/pagediv.webp', btndiv: 'images/blocks/btndiv.webp', scrolldiv: 'images/blocks/scrolldiv.webp', lifepickup: 'images/blocks/lifepickup.webp', lifechallenge: 'images/blocks/lifechallenge.webp' };
+  // Rise's Block library categories that also list RiseUp blocks (when "Show RiseUp blocks in Rise's categories" is on).
+  api.CATEGORY_BLOCKS = { Statement: ['animtext'], Chart: ['stats'], Interactive: ['timeline', 'lifepickup', 'lifechallenge'], 'Knowledge check': ['swipe'], Divider: ['pagediv', 'btndiv', 'scrolldiv'] };
+  api.categoryImage = (type) => 'images/cats/' + type + '.webp';
   api.enabledBlocks = (types) => api.ENABLED_BLOCKS.filter((t) => types && types[t]).map((t) => [t, types[t]]);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RiseUp = Object.assign(root.RiseUp || {}, api);
