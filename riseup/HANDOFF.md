@@ -59,7 +59,7 @@ Bump `version` in `manifest.json`, update `README.md`, commit, `git push -u orig
 
 ## Open items
 
-- Next: Publish to Review 360 with RiseUp (get a Web export from Rise, add RiseUp, upload to Review 360 as a new item). Uploading the `-riseup.zip` by hand works. Waiting on a request report (Blocks tab › Record Articulate requests) to learn Rise's export request and Review 360's upload request. Never study Mighty's code; only Articulate's own pages.
+- Next: Publish to Review 360 with RiseUp (get a Web export from Rise, add RiseUp, upload to Review 360 as a new item). Review 360's upload does NOT accept the `-riseup.zip` (tried by hand). Next: a request report (Blocks tab › Record Articulate requests) taken during Rise's own Publish to Review 360, with other Rise extensions switched off, to learn how Rise sends a course there. Never study Mighty's code; only Articulate's own pages.
 
 - Proof of concept: Statistics, Animated text, Timeline, the three dividers (in `components-dividers.js`) and Swipe cards are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Lives (`src/shared/lives.js`, Styles › Lives and collectables): a lives display plus the Collectable and Win or lose a life blocks; listens for `riseup:score` from RiseUp questions and `riseup:life` from collectables; state saved in the progress store under `lives`. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
 - Placement of blocks: inserts land where the library was opened when Rise's Paragraph option is found, otherwise at the end of the lesson.
