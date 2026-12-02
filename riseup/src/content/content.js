@@ -685,6 +685,36 @@
         h('div', { class: 'row' },
           h('button', { class: 'btn', type: 'button', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary(); } }, 'Copy Rise menu details'),
           h('button', { class: 'btn', type: 'button', title: 'Records Rise\u2019s buttons around a RiseUp block in this lesson (not its content)', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary('block'); } }, 'Copy block controls details'))),
+      h('div', { class: 'howto-add' },
+        h('strong', null, 'Articulate request details'),
+        h('p', null, 'For publishing to Review 360: for 10 minutes, notes how Rise and Review 360 ask for an export and upload a file (addresses and field names only, never values, logins or files). Start it, export the course as Web in Rise, then upload the -riseup.zip in Review 360, then come back and copy the details.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', onclick: async () => {
+            await store.set({ 'riseup:netlog': [], 'riseup:netlog:until': Date.now() + 10 * 60 * 1000 });
+            panel.status('Recording for 10 minutes. Export the course as Web, then upload the -riseup.zip in Review 360. Refresh any Review 360 tab that was already open.', 'ok');
+          } }, 'Record Articulate requests'),
+          h('button', { class: 'btn', type: 'button', onclick: async () => {
+            const r = await store.get(['riseup:netlog', 'riseup:netlog:until']);
+            const list = r['riseup:netlog'] || [];
+            await store.set({ 'riseup:netlog:until': 0 });
+            if (!list.length) { panel.status('Nothing recorded yet. Start recording, then export and upload.', 'error'); return; }
+            const t0 = list[0].at;
+            // Requests that repeat exactly (Rise checks in regularly) are listed once, with a count.
+            const seen = new Map();
+            const uniq = [];
+            for (const e of list) {
+              const k = JSON.stringify([e.method, e.url, e.body, e.response]);
+              if (seen.has(k)) { seen.get(k).times++; continue; }
+              const u = Object.assign({ times: 1 }, e);
+              seen.set(k, u); uniq.push(u);
+            }
+            const text = 'RiseUp request report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + list.length + ' requests, ' + uniq.length + ' different)\n' +
+              uniq.map((e, i) => '\n#' + (i + 1) + ' +' + ((e.at - t0) / 1000).toFixed(1) + 's ' + e.method + ' ' + e.url + (e.times > 1 ? '  ×' + e.times : '') + '  (on ' + e.page + ', ' + e.via + ')' +
+                (e.headers && e.headers.length ? '\n  headers: ' + e.headers.join(', ') : '') +
+                (e.body ? '\n  sends: ' + JSON.stringify(e.body) : '') +
+                (e.response ? '\n  gets: ' + JSON.stringify(e.response) : '')).join('\n');
+            copyReport(text, 'riseup-request-report.txt');
+          } }, 'Stop and copy request details'))),
       h('div', { style: 'margin-top:14px' }, acc(T, 'look', 'Block look', [
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: theme.matchCourse !== false, onchange: (e) => { theme.matchCourse = e.target.checked; saveConfig(); panel.render(); } }), 'Match the course\u2019s colour, fonts and buttons'),
         h('p', { class: 'empty' }, theme.matchCourse !== false

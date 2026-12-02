@@ -359,6 +359,29 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
     await host.locator('.toast-x').click();
   }
 
+  // "Record Articulate requests" notes the shape of the page's own requests; "Stop and copy" reports them.
+  {
+    await launcher.click();
+    await panel.getByRole('tab', { name: 'Blocks' }).click();
+    await panel.getByRole('button', { name: 'Record Articulate requests' }).click();
+    await panel.locator('.status', { hasText: 'Recording for 10 minutes' }).waitFor();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => fetch('/api/riseup-test?secret=1', { method: 'POST', body: JSON.stringify({ title: 'Acme secret' }) }).catch(() => {}));
+    await page.waitForTimeout(800);
+    await panel.getByRole('button', { name: 'Stop and copy request details' }).click();
+    await host.locator('.toast', { hasText: /Details copied|downloaded/ }).waitFor();
+    const rep = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+    if (process.env.SHOW_NET) console.log(rep);
+    if (rep) {
+      assert.match(rep, /RiseUp request report/);
+      assert.match(rep, /POST https:\/\/rise\.articulate\.com\/api\/riseup-test\?secret/);
+      assert.match(rep, /"title":"string"/);
+      assert.ok(!/Acme/.test(rep), 'no values');
+    }
+    await host.locator('.toast-x').click();
+    await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
+  }
+
   // If Rise won't take a block at all, nothing is added and a report can be copied.
   await page.evaluate(() => { document.querySelector('.block-shortcut').remove(); document.querySelector('.blocks-sidebar__close').remove(); document.getElementById('portal').hidden = false; });
   await libEntry.click();

@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.25.6. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.26.0. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 
@@ -51,12 +51,15 @@ npm test                                   # unit tests
 NODE_PATH=$(npm root -g) npm run test:e2e   # browser test (Playwright is pre-installed)
 NODE_PATH=$(npm root -g) npm run test:safety
 NODE_PATH=$(npm root -g) npm run test:layout   # timeline points stay on their lines
+NODE_PATH=$(npm root -g) npm run test:netlog   # request recorder keeps shapes only
 npm run package                            # builds riseup.zip
 ```
 
 Bump `version` in `manifest.json`, update `README.md`, commit, `git push -u origin claude/keen-fermat-30jbif`, and send the zip. The user updates by unzipping over their riseup folder, reloading the extension in chrome://extensions or edge://extensions, and refreshing the Rise tab.
 
 ## Open items
+
+- Next: Publish to Review 360 with RiseUp (get a Web export from Rise, add RiseUp, upload to Review 360 as a new item). Uploading the `-riseup.zip` by hand works. Waiting on a request report (Blocks tab › Record Articulate requests) to learn Rise's export request and Review 360's upload request. Never study Mighty's code; only Articulate's own pages.
 
 - Proof of concept: Statistics, Animated text, Timeline, the three dividers (in `components-dividers.js`) and Swipe cards are offered (`ENABLED_BLOCKS`). Other blocks are switched off, not deleted. Lives (`src/shared/lives.js`, Styles › Lives and collectables): a lives display plus the Collectable and Win or lose a life blocks; listens for `riseup:score` from RiseUp questions and `riseup:life` from collectables; state saved in the progress store under `lives`. Statistics has Strip and Spotlight layouts; Timeline (now in `components-layout.js`) has Roadmap, Wave, Steps and Vertical layouts, animates on, and shows more information when a point is selected.
 - Placement of blocks: inserts land where the library was opened when Rise's Paragraph option is found, otherwise at the end of the lesson.

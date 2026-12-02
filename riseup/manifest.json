@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RiseUp",
-  "version": "0.25.6",
+  "version": "0.26.0",
   "description": "Design templates, interactive blocks, animation, styling, find and replace, and colour tools for Articulate Rise 360.",
   "minimum_chrome_version": "105",
   "icons": {
@@ -30,6 +30,27 @@
     "https://fonts.gstatic.com/*"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://rise.articulate.com/*",
+        "https://360.articulate.com/*"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": [
+        "src/content/netlog-page.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://rise.articulate.com/*",
+        "https://360.articulate.com/*"
+      ],
+      "run_at": "document_start",
+      "js": [
+        "src/content/netlog-bridge.js"
+      ]
+    },
     {
       "matches": [
         "https://rise.articulate.com/*"
