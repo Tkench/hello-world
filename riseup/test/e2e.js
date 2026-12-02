@@ -231,12 +231,12 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await pane.waitFor({ state: 'hidden' });
   assert.ok(await page.locator('#text-options').isVisible(), 'Rise\'s Text options stay open, as in real Rise');
 
-  // RiseUp blocks also show inside Rise's own categories, marked RiseUp, after Rise's own.
+  // RiseUp blocks also show inside Rise's own categories, marked RiseUp, above Rise's own.
   await page.locator('#lib-divider').click();
   const catItems = page.locator('.secondary-sidebar--open .riseup-cat-item');
   await catItems.nth(2).waitFor();
   assert.deepEqual(await page.locator('.secondary-sidebar--open .blocks-group__label').evaluateAll((els) => els.map((e) => e.textContent)),
-    ['Continue', 'Divider', 'Numbered divider', 'Spacer', 'Page dividerRiseUp', 'Button dividerRiseUp', 'Scroll-down dividerRiseUp']);
+    ['Page dividerRiseUp', 'Button dividerRiseUp', 'Scroll-down dividerRiseUp', 'Continue', 'Divider', 'Numbered divider', 'Spacer'], 'RiseUp blocks first');
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.riseup-cat-item img')).every((i) => i.complete && i.naturalWidth === 540 && Math.round(i.getBoundingClientRect().width) === 270));
   await catItems.last().scrollIntoViewIfNeeded();
   await shot(page, '5e-in-category');
@@ -254,6 +254,11 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await catItems.first().waitFor();
   await launcher.click();
   await panel.getByRole('tab', { name: 'Blocks' }).click();
+  await panel.locator('label.field', { hasText: 'Show them' }).locator('select').selectOption('bottom');
+  await catItems.first().waitFor();
+  assert.deepEqual(await page.locator('.secondary-sidebar--open .blocks-group__label').evaluateAll((els) => els.map((e) => e.textContent)).then((a) => a.slice(0, 1).concat(a.slice(-1))),
+    ['Continue', 'Scroll-down dividerRiseUp'], 'or below Rise\'s blocks');
+  await panel.locator('label.field', { hasText: 'Show them' }).locator('select').selectOption('top');
   await panel.getByLabel(/Also show RiseUp blocks in Rise/).uncheck();
   assert.equal(await catItems.count(), 0);
   await page.locator('#lib-divider').click({ force: true });

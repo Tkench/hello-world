@@ -672,6 +672,12 @@
         if (!e.target.checked) document.querySelectorAll('.' + CAT_ITEM_CLASS).forEach((el) => el.remove());
         else ensureCategoryItems();
       } }), 'Also show RiseUp blocks in Rise\u2019s categories (for example the dividers under Divider)'),
+      state.settings.inCategories !== false ? field('Show them', selectInput(state.settings.catPosition === 'bottom' ? 'bottom' : 'top', [['top', 'Above Rise\u2019s blocks'], ['bottom', 'Below Rise\u2019s blocks']], (v) => {
+        state.settings.catPosition = v;
+        store.set({ 'riseup:settings': state.settings });
+        document.querySelectorAll('.' + CAT_ITEM_CLASS).forEach((el) => el.remove());
+        ensureCategoryItems();
+      })) : null,
       h('div', { class: 'howto-add' },
         h('strong', null, 'Rise menu details'),
         h('p', null, 'Records how Rise\u2019s Block library is laid out (its menu only, not your course) so RiseUp can fit in with it. Click the button, then open the Block library and click a category such as Divider within 30 seconds.'),
@@ -1067,7 +1073,7 @@
    * open, its options show in #portal .secondary-sidebar as a list of picture cards
    * (.blocks-group__list > li.blocks-group__item > button.blocks-group__link with
    * span.blocks-group__label and img.blocks-group__img). RiseUp adds its matching
-   * blocks to the end of that list, marked RiseUp. It only adds; if Rise's menu
+   * blocks to the top of that list (or the end), marked RiseUp. It only adds; if Rise's menu
    * isn't found nothing happens, and the RiseUp blocks entry stays as the fallback.
    */
   const CAT_ITEM_CLASS = 'riseup-cat-item';
@@ -1090,6 +1096,7 @@
     catAdds = catAdds.filter((t) => now - t < 10000);
     catAdds.push(now);
     if (catAdds.length > 15) { catStopped = true; return; }
+    const frag = document.createDocumentFragment();
     for (const type of types) {
       const def = RU.TYPES[type];
       const badge = document.createElement('span');
@@ -1122,8 +1129,11 @@
       li.setAttribute('data-riseup-cat', cat);
       li.setAttribute('data-riseup-type', type);
       li.appendChild(btn);
-      list.appendChild(li);
+      frag.appendChild(li);
     }
+    // At the top of Rise's list (default) or after Rise's own blocks.
+    if (state.settings.catPosition === 'bottom') list.appendChild(frag);
+    else list.insertBefore(frag, list.firstChild);
   }
 
   /** Rise's "Paragraph" choice once the library's Text category is open (any clickable element labelled Paragraph). */
