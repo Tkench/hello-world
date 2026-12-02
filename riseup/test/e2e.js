@@ -232,6 +232,9 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   assert.ok(await page.locator('#text-options').isVisible(), 'Rise\'s Text options stay open, as in real Rise');
 
   // RiseUp blocks also show inside Rise's own categories, marked RiseUp, above Rise's own.
+  await page.locator('#lib-divider .riseup-cat-dot').waitFor();
+  assert.equal(await page.locator('#lib-text .riseup-cat-dot').count(), 0, 'no dot where there are no RiseUp blocks');
+  assert.equal(await page.locator('.riseup-lib-item .riseup-cat-dot').count(), 0);
   await page.locator('#lib-divider').click();
   const catItems = page.locator('.secondary-sidebar--open .riseup-cat-item');
   await catItems.nth(2).waitFor();
@@ -261,11 +264,13 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await panel.locator('label.field', { hasText: 'Show them' }).locator('select').selectOption('top');
   await panel.getByLabel(/Also show RiseUp blocks in Rise/).uncheck();
   assert.equal(await catItems.count(), 0);
+  assert.equal(await page.locator('.riseup-cat-dot').count(), 0, 'dots go too');
   await page.locator('#lib-divider').click({ force: true });
   await page.waitForTimeout(300);
   assert.equal(await catItems.count(), 0, 'stays off');
   await panel.getByLabel(/Also show RiseUp blocks in Rise/).check();
   await catItems.first().waitFor();
+  await page.locator('#lib-divider .riseup-cat-dot').waitFor();
   await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
   await page.locator('#lib-text').click();
 

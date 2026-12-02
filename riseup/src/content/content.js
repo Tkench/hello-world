@@ -228,7 +228,7 @@
   let libFrame = 0;
   const libObserver = new MutationObserver(() => {
     if (libFrame) return;
-    libFrame = requestAnimationFrame(() => { libFrame = 0; ensureLibraryEntry(); ensureCategoryItems(); });
+    libFrame = requestAnimationFrame(() => { libFrame = 0; ensureLibraryEntry(); ensureCategoryItems(); ensureCategoryDots(); });
   });
   const observer = new MutationObserver((records) => {
     if (records.every((r) => panel.host && panel.host.contains(r.target))) return;
@@ -671,6 +671,7 @@
         store.set({ 'riseup:settings': state.settings });
         if (!e.target.checked) document.querySelectorAll('.' + CAT_ITEM_CLASS).forEach((el) => el.remove());
         else ensureCategoryItems();
+        ensureCategoryDots();
       } }), 'Also show RiseUp blocks in Rise\u2019s categories (for example the dividers under Divider)'),
       state.settings.inCategories !== false ? field('Show them', selectInput(state.settings.catPosition === 'bottom' ? 'bottom' : 'top', [['top', 'Above Rise\u2019s blocks'], ['bottom', 'Below Rise\u2019s blocks']], (v) => {
         state.settings.catPosition = v;
@@ -1136,6 +1137,38 @@
     else list.insertBefore(frag, list.firstChild);
   }
 
+  /** An orange dot beside each Rise category that has RiseUp blocks in it. */
+  const CAT_DOT_CLASS = 'riseup-cat-dot';
+  let dotAdds = [];
+  let dotStopped = false;
+  function ensureCategoryDots() {
+    const off = !IS_TOP || !state.settings.enabled || state.settings.inCategories === false || !RU.CATEGORY_BLOCKS;
+    if (off) { document.querySelectorAll('.' + CAT_DOT_CLASS).forEach((d) => d.remove()); return; }
+    if (dotStopped) return;
+    const list = document.querySelector(RISE_UI.libraryList);
+    if (!list) return;
+    const offered = RU.enabledBlocks(RU.TYPES).map(([t]) => t);
+    for (const btn of list.querySelectorAll(':scope > li > .block-wizard__link')) {
+      if (btn.closest('.' + LIB_ITEM_CLASS)) continue;
+      const cat = btn.textContent.replace(/\s+/g, ' ').trim();
+      const has = (RU.CATEGORY_BLOCKS[cat] || []).some((t) => offered.includes(t));
+      const dot = btn.querySelector('.' + CAT_DOT_CLASS);
+      if (!has) { if (dot) dot.remove(); continue; }
+      if (dot) continue;
+      const now = Date.now();
+      dotAdds = dotAdds.filter((t) => now - t < 10000);
+      dotAdds.push(now);
+      if (dotAdds.length > 40) { dotStopped = true; return; } // Rise keeps removing them: stop
+      const d = document.createElement('span');
+      d.className = CAT_DOT_CLASS;
+      d.setAttribute('data-riseup-ignore', '');
+      d.setAttribute('aria-hidden', 'true');
+      d.title = 'Has RiseUp blocks';
+      d.style.cssText = 'display:inline-block;flex:none;width:7px;height:7px;margin-left:8px;border-radius:50%;background:#f57c1f;vertical-align:middle;pointer-events:none';
+      btn.appendChild(d);
+    }
+  }
+
   /** Rise's "Paragraph" choice once the library's Text category is open (any clickable element labelled Paragraph). */
   // Places where "Paragraph" means something else: the lesson itself (each text block's
   // style menu says "Paragraph") and RiseUp's own layers.
@@ -1347,7 +1380,7 @@
       return a.concat(data.slice(0, 4)).join(' ');
     };
     const walk = (el, depth) => {
-      if (lines.length >= max || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel')) return;
+      if (lines.length >= max || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel') || el.closest('[data-riseup-ignore]')) return;
       const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 5).join('.') : '';
       const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50);
       const r = el.getBoundingClientRect();
