@@ -6,7 +6,6 @@
  */
 (function () {
   'use strict';
-  if (window.top !== window) return;
   const UNTIL = 'riseup:netlog:until';
   const LOG = 'riseup:netlog';
   let until = 0;
