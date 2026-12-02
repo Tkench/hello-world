@@ -680,9 +680,11 @@
         ensureCategoryItems();
       })) : null,
       h('div', { class: 'howto-add' },
-        h('strong', null, 'Rise menu details'),
-        h('p', null, 'Records how Rise\u2019s Block library is laid out (its menu only, not your course) so RiseUp can fit in with it. Click the button, then open the Block library and click a category such as Divider within 30 seconds.'),
-        h('button', { class: 'btn', type: 'button', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary(); } }, 'Copy Rise menu details')),
+        h('strong', null, 'Rise layout details'),
+        h('p', null, 'Records how Rise is laid out (its menus and buttons only, never your course\u2019s words) so RiseUp can fit in with it. Menu: click the button, then open the Block library and click a category such as Divider within 30 seconds. Block controls: click the button, then hover over a RiseUp block in the lesson and click Rise\u2019s own buttons on it.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary(); } }, 'Copy Rise menu details'),
+          h('button', { class: 'btn', type: 'button', title: 'Records Rise\u2019s buttons around a RiseUp block in this lesson (not its content)', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary('block'); } }, 'Copy block controls details'))),
       h('div', { style: 'margin-top:14px' }, acc(T, 'look', 'Block look', [
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: theme.matchCourse !== false, onchange: (e) => { theme.matchCourse = e.target.checked; saveConfig(); panel.render(); } }), 'Match the course\u2019s colour, fonts and buttons'),
         h('p', { class: 'empty' }, theme.matchCourse !== false
@@ -1365,7 +1367,9 @@
    * placed inside Rise's own categories. It only reads; it changes nothing.
    */
   const LIB_WATCH_MS = 30000;
-  function libraryOutline(root, budget) {
+  // safe: for lesson blocks, leave out the author's words (text editors, image alt text, plain text):
+  // only Rise's controls (buttons, menus, labels) keep their text.
+  function libraryOutline(root, budget, safe) {
     const side = root || document.querySelector(RISE_UI.library);
     if (!side) return null;
     const max = budget || 700;
@@ -1373,6 +1377,7 @@
     const attrs = (el) => {
       const a = [];
       for (const n of ['role', 'aria-label', 'aria-selected', 'aria-expanded', 'aria-current', 'alt', 'title', 'type']) {
+        if (safe && n === 'alt') continue;
         const v = el.getAttribute(n);
         if (v !== null && v !== '') a.push(n + '="' + v.slice(0, 40) + '"');
       }
@@ -1382,12 +1387,14 @@
     const walk = (el, depth) => {
       if (lines.length >= max || el.closest('.' + LIB_ITEM_CLASS) || el.closest('riseup-panel') || el.closest('[data-riseup-ignore]')) return;
       const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 5).join('.') : '';
-      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50);
+      const control = !safe || el.closest('button, [role="button"], [role="menuitem"], [role="tab"], [role="option"], label, [role="tooltip"]');
+      const own = control ? Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 50) : '';
       const r = el.getBoundingClientRect();
       const size = r.width || r.height ? ' ' + Math.round(r.width) + 'x' + Math.round(r.height) : ' hidden';
       const at = attrs(el);
       lines.push('  '.repeat(Math.min(depth, 20)) + el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (at ? ' [' + at + ']' : '') + size + (own ? ' "' + own + '"' : ''));
       if (/^svg$/i.test(el.tagName)) return;
+      if (safe && el.isContentEditable) { lines.push('  '.repeat(Math.min(depth + 1, 20)) + '(text editor: its content is left out)'); return; }
       for (const c of el.children) if (!/^(path|g|style|script|defs|use|circle|rect|line|polyline|polygon|clipPath|linearGradient|stop|mask)$/i.test(c.tagName)) walk(c, depth + 1);
     };
     walk(side, 0);
@@ -1396,8 +1403,18 @@
   }
 
   let libWatch = null;
-  function watchLibrary() {
+  /** The lesson blocks that hold RiseUp blocks, outlined without their content. */
+  function riseupBlocksOutline() {
+    const items = Array.from(document.querySelectorAll(RISE_UI.blockItems)).filter((b) => /\[\[\s*RiseUp\s*:/i.test(b.textContent || ''));
+    if (!items.length) return null;
+    const path = (el) => { const out = []; for (let e = el.parentElement; e && e !== document.body && out.length < 8; e = e.parentElement) out.unshift(describe(e)); return out.join(' > ') || 'body'; };
+    return items.slice(0, 2).map((b, i) => 'RiseUp block ' + (i + 1) + ' of ' + items.length + ' sits in: ' + path(b) +
+      (b.previousElementSibling ? '\n(block before it: ' + describe(b.previousElementSibling) + ')' : '') + '\n' + libraryOutline(b, 350, true)).join('\n\n');
+  }
+
+  function watchLibrary(mode) {
     if (libWatch) return;
+    const blocks = mode === 'block';
     const shots = [];
     let last = '';
     // Things Rise adds to the page while recording (a category's options open
@@ -1412,14 +1429,14 @@
       roots.sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return rb.width * rb.height - ra.width * ra.height; });
       const portal = document.querySelector('#portal');
       const parts = [];
-      if (side) parts.push('Library sits in: ' + path(side));
-      if (portal) for (const c of portal.children) if (!c.contains(side)) parts.push('Also in #portal:\n' + libraryOutline(c, 250));
-      for (const r of roots.slice(0, 3)) parts.push('Appeared at: ' + path(r) + '\n' + libraryOutline(r, 300));
+      if (side && !blocks) parts.push('Library sits in: ' + path(side));
+      if (portal && !blocks) for (const c of portal.children) if (!c.contains(side)) parts.push('Also in #portal:\n' + libraryOutline(c, 250));
+      for (const r of roots.slice(0, 3)) parts.push('Appeared at: ' + path(r) + '\n' + libraryOutline(r, 300, blocks));
       return parts.join('\n\n');
     };
     const take = () => {
-      const base = libraryOutline();
-      const o = base ? base + '\n\n--- outside the library\n' + (extras() || '(nothing new)') : null;
+      const base = blocks ? riseupBlocksOutline() : libraryOutline();
+      const o = base ? base + '\n\n--- ' + (blocks ? 'elsewhere on the page' : 'outside the library') + '\n' + (extras() || '(nothing new)') : null;
       if (!o || o === last) return;
       last = o;
       const sel = document.querySelector(RISE_UI.library + ' [aria-selected="true"], ' + RISE_UI.library + ' [aria-current="true"], ' + RISE_UI.library + ' .is-active, ' + RISE_UI.library + ' .active');
@@ -1435,7 +1452,7 @@
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'aria-current'] });
     const tick = setInterval(() => {
       const left = Math.max(0, Math.ceil((LIB_WATCH_MS - (Date.now() - started)) / 1000));
-      panel.toast('Recording Rise’s menu for ' + left + 's. Open the Block library and click a category, such as Divider. ' + (shots.length ? shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' recorded.' : 'Nothing recorded yet.'), '', [['Finish now', () => finish()]]);
+      panel.toast((blocks ? 'Recording Rise\u2019s block controls for ' + left + 's. Hover over a RiseUp block in the lesson, then click Rise\u2019s own buttons on it (close anything that opens without changing it). ' : 'Recording Rise\u2019s menu for ' + left + 's. Open the Block library and click a category, such as Divider. ') + (shots.length ? shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' recorded.' : 'Nothing recorded yet.'), '', [['Finish now', () => finish()]]);
     }, 1000);
     const stopAt = setTimeout(() => finish(), LIB_WATCH_MS);
     libWatch = { finish };
@@ -1446,13 +1463,13 @@
       obs.disconnect(); clearInterval(tick); clearTimeout(stopAt);
       libWatch = null;
       if (!shots.length) {
-        panel.toast('Rise’s Block library wasn’t open, so nothing was recorded. Try again and open the library (the + between blocks) while it records.', 'error', [['Try again', () => watchLibrary()]], 12000);
+        panel.toast(blocks ? 'No RiseUp block was found in this lesson, so nothing was recorded. Open a lesson with a RiseUp block and try again.' : 'Rise\u2019s Block library wasn\u2019t open, so nothing was recorded. Try again and open the library (the + between blocks) while it records.', 'error', [['Try again', () => watchLibrary(mode)]], 12000);
         return;
       }
-      const report = 'RiseUp menu report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + new Date().toISOString().slice(0, 16) + ', window ' + innerWidth + 'x' + innerHeight + ')\n' +
+      const report = 'RiseUp ' + (blocks ? 'block controls' : 'menu') + ' report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + new Date().toISOString().slice(0, 16) + ', window ' + innerWidth + 'x' + innerHeight + ')\n' +
         shots.map((s, i) => '\n=== View ' + (i + 1) + ' at ' + s.at + (s.selected ? ' (selected: ' + s.selected + ')' : '') + '\n' + s.outline).join('\n');
-      panel.toast('Recorded ' + shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' of Rise’s menu. Copy the details and paste them into your message.', 'ok',
-        [['Copy details', () => copyReport(report, 'riseup-menu-report.txt')]]);
+      panel.toast('Recorded ' + shots.length + ' view' + (shots.length === 1 ? '' : 's') + ' of Rise’s ' + (blocks ? 'block controls' : 'menu') + '. Copy the details and paste them into your message.', 'ok',
+        [['Copy details', () => copyReport(report, blocks ? 'riseup-block-report.txt' : 'riseup-menu-report.txt')]]);
     }
   }
   async function copyReport(text, file) {

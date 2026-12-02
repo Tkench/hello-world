@@ -334,6 +334,31 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   const statCode = await pick('Statistics', 'end');
   await host.locator('.bv-edit[aria-label="Edit Statistics"]').waitFor({ state: 'attached' });
   await drawer.getByRole('button', { name: 'Done' }).click();
+  // "Copy block controls details" outlines the lesson blocks holding RiseUp blocks, without their words.
+  {
+    for (let i = 0; i < 3 && await drawer.count(); i++) { await page.mouse.click(1300, 880); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+    await drawer.waitFor({ state: 'detached' });
+    if (!(await panel.count())) await launcher.click();
+    await panel.getByRole('tab', { name: 'Blocks' }).click();
+    if (await panel.getByRole('button', { name: '← All blocks' }).count()) await panel.getByRole('button', { name: '← All blocks' }).click();
+    await panel.getByRole('button', { name: 'Copy block controls details' }).click();
+    const t = host.locator('.toast');
+    await t.filter({ hasText: 'Recording Rise’s block controls' }).waitFor();
+    await t.getByRole('button', { name: 'Finish now' }).click();
+    await t.filter({ hasText: /Recorded \d+ views? of Rise’s block controls/ }).waitFor();
+    await t.getByRole('button', { name: 'Copy details' }).click();
+    await t.filter({ hasText: /Details copied|downloaded/ }).waitFor();
+    const rep = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+    if (process.env.SHOW_BLOCK) console.log(rep.slice(0, 1800));
+    if (rep) {
+      assert.match(rep, /RiseUp block controls report/);
+      assert.match(rep, /RiseUp block 1 of \d+ sits in:/);
+      assert.match(rep, /\(text editor: its content is left out\)/);
+      assert.ok(!/\[\[RiseUp/.test(rep) && !/Acme/.test(rep), 'no lesson words in the report');
+    }
+    await host.locator('.toast-x').click();
+  }
+
   // If Rise won't take a block at all, nothing is added and a report can be copied.
   await page.evaluate(() => { document.querySelector('.block-shortcut').remove(); document.querySelector('.blocks-sidebar__close').remove(); document.getElementById('portal').hidden = false; });
   await libEntry.click();
