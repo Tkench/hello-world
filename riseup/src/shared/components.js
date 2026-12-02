@@ -20,6 +20,17 @@
     return '[[RiseUp: ' + comp.type + ' ' + comp.id + ']]';
   }
 
+  /**
+   * What RiseUp types into the lesson for a new block: a short message for
+   * anyone viewing the course without RiseUp, then the code, all in one
+   * paragraph (RiseUp hides that whole paragraph when it shows the block).
+   */
+  function placeholderFor(comp) {
+    const def = TYPES[comp.type];
+    const name = (def && def.label) || 'RiseUp';
+    return 'RiseUp block: ' + name + '. Turn on the RiseUp extension to see this block. ' + markerFor(comp);
+  }
+
   function newComponentId() {
     let s = '';
     while (s.length < 6) s += Math.random().toString(36).slice(2);
@@ -1419,7 +1430,7 @@
 
   return {
     TYPES, MARKER_RE, COMPONENT_CSS, ANIMATIONS,
-    markerFor, newComponentId, renderComponent, themeCss, inkFor, safeUrl,
+    markerFor, placeholderFor, newComponentId, renderComponent, themeCss, inkFor, safeUrl,
     detectCourseTheme, applyCourseTheme, pickAccent, BG_FIELDS, resolveBackground,
     // building blocks for blocks defined in other files
     _el: el, _shuffled: shuffled, _onVisible: onVisible, _reducedMotion: reducedMotion, _safeColor: safeColor, emitScore,

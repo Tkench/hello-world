@@ -8,7 +8,7 @@ I'm building **RiseUp**, a Chrome/Edge (Manifest V3) extension for Articulate Ri
 
 The code is in the repo `tkench/hello-world`, folder `riseup/`, branch `claude/keen-fermat-30jbif` (keep working on that branch). Please read `riseup/HANDOFF.md` and `riseup/README.md` first, then look at `riseup/src/content/content.js` before changing anything.
 
-Current version is 0.26.0. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
+Current version is 0.26.1. For the proof of concept nine blocks are offered: Statistics, Animated text, Timeline, Page divider, Button divider, Scroll-down divider, Collectable, Win or lose a life and Swipe cards, each with a menu picture (the other blocks are switched off in `ENABLED_BLOCKS` in `src/shared/config.js`, not deleted). Working in real Rise:
 - "RiseUp blocks" appears at the top of Rise's Block library; clicking it slides out a list of RiseUp blocks with previews, and picking one adds it to the lesson.
 - In the editor, each RiseUp block shows as the real block (not its code), with an Edit button that opens a white Rise-style Edit sidebar from the left; changes show live.
 
@@ -19,7 +19,7 @@ Next I'd like to: [write what you want next]
 ## How it works (short)
 
 - Content scripts run on `https://rise.articulate.com/*` (all frames). Load order is in `manifest.json`.
-- Blocks are stored per course in `chrome.storage.local` (`riseup:course:<courseId>`). Each block in the lesson is a Rise text block containing a code like `[[RiseUp: flipcards ab12cd]]`; Rise saves that text with the course.
+- Blocks are stored per course in `chrome.storage.local` (`riseup:course:<courseId>`). Each block in the lesson is a Rise text block containing a code like `[[RiseUp: flipcards ab12cd]]` (since 0.26.1 preceded by a short message for people without RiseUp, same paragraph); Rise saves that text with the course.
 - **Editor**: RiseUp never changes Rise's elements, apart from its one entry in the Block library list and typing the code into a new text block. Everything else is drawn in RiseUp's own shadow-root layers (`riseup-panel` element) plus injected style tags:
   - library list pane (`.lib`), block views over text blocks (`.bv`, sized via an injected style rule per `data-block-id`), Edit sidebar (`.drawer`), toasts, chips for unknown codes.
 - **Preview / published course**: `src/runtime/riseup-runtime.js` replaces codes with the real blocks; it has a safety brake. The top frame only changes pages whose path is `/preview`, `/share` or `/review`, and never editable pages.

@@ -299,7 +299,7 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
     return page.$eval(sel, (el) => el.textContent.trim());
   }
   const textCode = await pick('Animated text', 'here');
-  assert.match(textCode, /^\[\[RiseUp: animtext [a-z0-9]{6}\]\]$/);
+  assert.match(textCode, /^RiseUp block: Animated text\. Turn on the RiseUp extension to see this block\. \[\[RiseUp: animtext [a-z0-9]{6}\]\]$/, 'a friendly message for anyone without RiseUp, then the code');
   assert.equal(await drawer.locator('h2').textContent(), 'Animated text');
   await drawer.locator('label.field', { hasText: /^Text/ }).locator('textarea').fill('Fire triangle');
   await host.locator('.bv .ru-c-animtext', { hasText: 'Fire triangle' }).waitFor({ state: 'attached' }); // the block in the lesson updates
@@ -316,7 +316,7 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await drawer.waitFor({ state: 'detached' });
 
   const timelineCode = await pick('Timeline', 'here');
-  assert.match(timelineCode, /^\[\[RiseUp: timeline [a-z0-9]{6}\]\]$/);
+  assert.match(timelineCode, /^RiseUp block: Timeline\. .*\[\[RiseUp: timeline [a-z0-9]{6}\]\]$/);
   const eventsBefore = await drawer.locator('.lf-item').count();
   await drawer.getByRole('button', { name: '+ Add' }).first().click(); // structural changes keep the sidebar open
   assert.equal(await drawer.locator('.lf-item').count(), eventsBefore + 1);
@@ -554,6 +554,8 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await lms.locator('nav.ru-nav').waitFor();
   assert.equal(await lms.locator('.nav-sidebar').isVisible(), false);
   assert.equal(await lms.locator('.ru-c').count(), 3);
+  assert.equal(await lms.getByText('Turn on the RiseUp extension').filter({ visible: true }).count(), 0, 'the message for people without RiseUp is hidden with the code');
+  assert.ok(await lms.getByText('Turn on the RiseUp extension').count() > 0, 'the message is in the course');
   await lms.locator('.ru-w-chip').waitFor();
   assert.equal(await lms.$eval('[data-block-id="b1"]', (el) => getComputedStyle(el).borderTopLeftRadius), '16px');
 

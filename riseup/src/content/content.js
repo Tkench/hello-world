@@ -1810,7 +1810,7 @@
       closeLibraryPane({ keepTarget: true });
       panel.toast('Adding the ' + def.label.toLowerCase() + '\u2026');
       let where = '';
-      try { where = await insertIntoLesson(RU.markerFor(c)); } catch (e) { if (insertLog) insertLog.steps.push('error: ' + (e && e.message)); }
+      try { where = await insertIntoLesson(RU.placeholderFor ? RU.placeholderFor(c) : RU.markerFor(c)); } catch (e) { if (insertLog) insertLog.steps.push('error: ' + (e && e.message)); }
       if (where) {
         panel.toast((where === 'here' ? def.label + ' added.' : def.label + ' added at the end of the lesson.') + ' Click it to change its content.', 'ok',
           [['Edit now', () => { panel.toast(''); panel.openBlock(c.id); }]], 9000);
@@ -1974,7 +1974,11 @@
       const node = start && (start.nodeType === 1 ? start : start.parentElement);
       const editor = node && node.closest('[contenteditable="true"]');
       const blk = editor && editor.closest('[data-block-id]');
-      if (!comp || !RU.TYPES[comp.type] || !blk || editor.textContent.trim() !== m.range.toString().trim()) return null;
+      if (!comp || !RU.TYPES[comp.type] || !blk) return null;
+      // The text block holds only the code, or RiseUp's own message and the code; anything else
+      // (an author's own writing) keeps its text visible, with a chip instead.
+      const rest = editor.textContent.replace(m.range.toString(), '').replace(/\s+/g, ' ').trim();
+      if (rest && !/^RiseUp block: [^.]{1,60}\. Turn on the RiseUp extension to see this block\.$/.test(rest)) return null;
       return { comp, ed: editor, blk };
     }
 
