@@ -695,9 +695,13 @@
           } }, 'Record Articulate requests'),
           h('button', { class: 'btn', type: 'button', onclick: async () => {
             const r = await store.get(['riseup:netlog', 'riseup:netlog:until']);
-            const list = r['riseup:netlog'] || [];
+            let list = r['riseup:netlog'] || [];
             await store.set({ 'riseup:netlog:until': 0 });
             if (!list.length) { panel.status('Nothing recorded yet. Start recording, then export and upload.', 'error'); return; }
+            // Only Articulate's own addresses: analytics and advertising requests are left out.
+            const all = list.length;
+            list = list.filter((e) => /^https:\/\/([\w-]+\.)*articulate\.com\//.test(e.url) || /amazonaws\.com|cloudfront\.net|articulate[\w-]*\.(net|io)/.test(e.url));
+            if (!list.length) { panel.status('Only analytics requests were recorded. Start recording, then export and upload.', 'error'); return; }
             const t0 = list[0].at;
             // Requests that repeat exactly (Rise checks in regularly) are listed once, with a count.
             const seen = new Map();
@@ -708,7 +712,7 @@
               const u = Object.assign({ times: 1 }, e);
               seen.set(k, u); uniq.push(u);
             }
-            const text = 'RiseUp request report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + list.length + ' requests, ' + uniq.length + ' different)\n' +
+            const text = 'RiseUp request report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + list.length + ' Articulate requests of ' + all + ', ' + uniq.length + ' different)\n' +
               uniq.map((e, i) => '\n#' + (i + 1) + ' +' + ((e.at - t0) / 1000).toFixed(1) + 's ' + e.method + ' ' + e.url + (e.times > 1 ? '  ×' + e.times : '') + '  (on ' + e.page + ', ' + e.via + ')' +
                 (e.headers && e.headers.length ? '\n  headers: ' + e.headers.join(', ') : '') +
                 (e.body ? '\n  sends: ' + JSON.stringify(e.body) : '') +
