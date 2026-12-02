@@ -182,7 +182,7 @@
       ? RU.startWidget(doc, cfg.widget, { courseKey: courseKey(), components: cfg.components || [] })
       : null;
     var lives = (RU.startLives && cfg.lives && cfg.lives.enabled)
-      ? RU.startLives(doc, cfg.lives, { courseKey: courseKey() })
+      ? RU.startLives(doc, cfg.lives, { courseKey: courseKey(), preview: Boolean(o.preview) })
       : null;
     apply();
 

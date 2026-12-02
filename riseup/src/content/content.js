@@ -217,7 +217,7 @@
         applyEditorMarks();
       } else {
         if (runtime) runtime.stop();
-        runtime = state.settings.enabled ? RU.startRuntime(state.config) : null;
+        runtime = state.settings.enabled ? RU.startRuntime(state.config, { preview: true }) : null; // Rise's Preview: authors get a lives Reset button
       }
     } finally {
       observe();
@@ -479,6 +479,12 @@
           field('Message', h('textarea', { rows: 2, value: lv.outText || '', placeholder: 'Have another look at this lesson, then try again.', oninput: (e) => { lv.outText = e.target.value; saveConfig({ silent: true }); } }), 'stack'),
         ] : null,
         h('p', { class: 'empty' }, 'Appears in Preview and the published course. Lives are kept on each learner’s device. Only RiseUp activities can win or lose lives; Rise’s own knowledge checks can’t be read.'),
+        h('p', { class: 'group-label', style: 'margin-top:14px' }, 'Testing'),
+        h('p', { class: 'empty' }, 'Preview remembers your lives too. Use the Reset button next to the lives in Preview, or this button, to start again. Learners never see either.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => {
+          const n = RU.resetAllLives ? RU.resetAllLives(window) : 0;
+          panel.status(n ? 'Test lives reset. Refresh Preview to start again.' : 'Nothing to reset: no lives saved in Preview yet.', 'ok');
+        } }, 'Reset test lives'),
       ] : null,
     ];
   }

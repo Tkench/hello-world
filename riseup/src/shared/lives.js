@@ -59,6 +59,28 @@
   const read = (win, key) => (RU.progress ? (RU.progress.read(win, key).lives || null) : null);
   const save = (win, key, fn) => RU.progress && RU.progress.update(win, key, (p) => { p.lives = p.lives || { count: 0, got: {}, resolved: {}, counted: {} }; fn(p.lives); });
 
+  /** Start a course's lives again: count back to the start, nothing collected, counted or decided. */
+  function resetLives(win, key, start) {
+    save(win, key, (l) => { l.count = start || 0; l.got = {}; l.resolved = {}; l.counted = {}; });
+  }
+  /** Reset lives in every course saved in this browser (the editor's "Reset test lives"). */
+  function resetAllLives(win) {
+    let n = 0;
+    try {
+      const prefix = (RU.PROGRESS_PREFIX || 'riseup:progress:');
+      for (let i = win.localStorage.length - 1; i >= 0; i--) {
+        const k = win.localStorage.key(i);
+        if (!k || k.indexOf(prefix) !== 0) continue;
+        const p = JSON.parse(win.localStorage.getItem(k) || '{}');
+        if (!p.lives) continue;
+        delete p.lives;
+        win.localStorage.setItem(k, JSON.stringify(p));
+        n++;
+      }
+    } catch (e) { /* storage blocked */ }
+    return n;
+  }
+
   // ================================================================== the lives display
   function startLives(doc, cfg, opts) {
     const c = Object.assign({ enabled: false, mode: 'collect', start: 0, max: 5, icon: 'heart', image: '', name: '', display: 'row', corner: 'tr', earnRight: false, loseWrong: false, outActions: 'both', title: 'Lives' }, cfg || {});
@@ -87,6 +109,16 @@
     doc.body.appendChild(live);
     const label = () => count + ' ' + nameOf(c) + (count === 1 ? '' : 's') + (losing || display !== 'row' ? '' : ' of ' + max);
 
+    // In Rise's Preview (authors only), a Reset button starts the lives over so the
+    // course can be tried again: collectables, challenges and counted activities.
+    const preview = Boolean(opts && opts.preview);
+    const resetBtn = el(doc, 'button', { type: 'button', class: 'ru-lv-reset', title: 'Start the lives again (only shown in Preview)', 'aria-label': 'Reset lives (Preview only)' }, ['\u21ba Reset']);
+    resetBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetLives(win, key, start);
+      try { win.location.reload(); } catch (err) { setCount(start); }
+    });
     function draw() {
       if (display === 'row') {
         hud.replaceChildren(...Array.from({ length: max }, (_, i) => iconEl(doc, c, i < count ? 'is-on' : 'is-off')));
@@ -97,6 +129,7 @@
           el(doc, 'span', { class: 'ru-lv-mini' }, Array.from({ length: max }, (_, i) => iconEl(doc, c, i < count ? 'is-on' : 'is-off')))]));
       }
       hud.setAttribute('aria-label', (c.title || 'Lives') + ': ' + label());
+      if (preview) hud.appendChild(resetBtn);
       doc.dispatchEvent(new win.CustomEvent('riseup:lives', { detail: { count, max } }));
     }
     function bump(cls) { if (still) return; hud.classList.remove('is-shake', 'is-gain'); void hud.offsetWidth; hud.classList.add(cls); }
@@ -234,6 +267,9 @@
 .ru-lv .ru-lf-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; transition: transform .3s, filter .3s, opacity .3s; }
 .ru-lv .ru-lf-ico svg, .ru-lv .ru-lf-ico img { width: 100%; height: 100%; object-fit: contain; }
 .ru-lv .ru-lf-ico.is-off { filter: grayscale(1); opacity: .25; }
+.ru-lv-reset { margin-left: 8px; padding: 4px 10px; border: 1px dashed #9ca3af; border-radius: 999px; background: #fff; color: #374151; font: 700 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
+.ru-lv-reset:hover { border-style: solid; border-color: #374151; }
+.ru-lv-reset:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .ru-lv-row { padding: 7px 11px; border-radius: 999px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.04); }
 .ru-lv-counter { gap: 8px; padding: 6px 16px 6px 6px; border-radius: 999px; background: #1f2329; color: #fff; font-weight: 800; font-size: 18px; box-shadow: 0 10px 28px rgba(0,0,0,.25); }
 .ru-lv-chip { gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px; background: #fff; font-weight: 800; box-shadow: 0 10px 30px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.05); cursor: grab; touch-action: none; }
@@ -441,5 +477,5 @@
 @media (prefers-reduced-motion: reduce) { .ru-c .ru-lf-item, .ru-c .ru-lf-glint, .ru-c .ru-lfc-icon { animation: none !important; } .ru-c .ru-lf-card, .ru-c .ru-lfc { transition: none !important; } }
 `;
   RU.COMPONENT_CSS += BLOCK_CSS;
-  return { startLives, LIFE_ICONS: ICON_OPTIONS };
+  return { startLives, resetLives, resetAllLives, LIFE_ICONS: ICON_OPTIONS };
 });

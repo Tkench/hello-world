@@ -1442,3 +1442,35 @@ test('lives blocks show in the editor without collecting anything', () => {
   assert.ok(c.querySelector('[data-riseup-chal]') || c.matches('[data-riseup-chal]'));
   assert.equal(c.textContent.includes('−1') || c.textContent.includes('−1'), false, 'win-only shows no minus badge');
 });
+
+test('lives: Preview has a Reset button; learners never see it', () => {
+  const { JSDOM } = require('jsdom');
+  const comps = require('../src/shared/components.js');
+  const more = require('../src/shared/components-more.js');
+  const lives = require('../src/shared/lives.js');
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, url: 'https://rise.example/preview/x', virtualConsole: new (require('jsdom').VirtualConsole)() });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  const n = comps.renderComponent(w.document, { id: 'p1', type: 'lifepickup', data: Object.assign(comps.TYPES.lifepickup.defaults(), { placement: 'inline' }) }, { courseKey: 'pv' });
+  w.document.body.appendChild(n);
+  // A learner's course: no Reset.
+  let lv = lives.startLives(w.document, { enabled: true, max: 5 }, { courseKey: 'pv' });
+  assert.equal(w.document.querySelector('.ru-lv-reset'), null);
+  w.document.querySelector('.ru-lf-item').click();
+  assert.equal(lv.count, 1);
+  lv.stop();
+  // Preview: Reset starts the lives over (and reloads the page).
+  lv = lives.startLives(w.document, { enabled: true, max: 5, start: 0 }, { courseKey: 'pv', preview: true });
+  const reset = w.document.querySelector('.ru-lv .ru-lv-reset');
+  assert.ok(reset, 'Reset shows in Preview');
+  reset.click();
+  const saved = more.progress.read(w, 'pv').lives;
+  assert.equal(saved.count, 0);
+  assert.deepEqual(saved.got, {});
+  lv.stop();
+  // The editor's "Reset test lives" clears lives saved for any course.
+  more.progress.update(w, 'other', (p) => { p.lives = { count: 3, got: { a: true } }; p.scores.q = 1; });
+  assert.equal(lives.resetAllLives(w), 2);
+  assert.equal(more.progress.read(w, 'other').lives, undefined);
+  assert.equal(more.progress.read(w, 'other').scores.q, 1, 'other progress is kept');
+});
