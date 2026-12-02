@@ -1666,7 +1666,6 @@
     let paneFrame = 0;
     let libQuery = '';
     let thumbObserver = null;
-    const GROUPS = [['template', 'Design templates'], ['interactive', 'Interactive'], ['question', 'Questions']];
 
     function libRect() {
       const side = document.querySelector(RISE_UI.library);
@@ -1734,8 +1733,12 @@
         thumbObserver.observe(thumb);
         return h('div', { class: 'lib-card', 'data-riseup-type': type }, thumb, pick);
       };
-      const groups = GROUPS.map(([kind, label]) => [label, entries.filter(([, d]) => (d.kind || 'interactive') === kind)]);
-      const others = entries.filter(([, d]) => !GROUPS.some(([k]) => k === (d.kind || 'interactive')));
+      // Sections named and ordered like Rise's Block library, each with the blocks it shows in that Rise category.
+      const cats = RU.CATEGORY_BLOCKS || {};
+      const order = (RU.RISE_CATEGORY_ORDER || []).filter((c) => cats[c]).concat(Object.keys(cats).filter((c) => !(RU.RISE_CATEGORY_ORDER || []).includes(c)));
+      const groups = order.map((cat) => [cat, cats[cat].map((t) => entries.find(([type]) => type === t)).filter(Boolean)]);
+      const placed = new Set(order.flatMap((c) => cats[c]));
+      const others = entries.filter(([type]) => !placed.has(type));
       if (others.length) groups.push(['More', others]);
       const used = groups.filter(([, items]) => items.length);
       body.append(...[used.map(([label, items]) => [used.length > 1 ? h('p', { class: 'lib-group' }, label) : null, items.map(card)]),

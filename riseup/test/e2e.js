@@ -212,7 +212,8 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await libEntry.click();
   const pane = host.locator('.lib');
   await pane.locator('.lib-card').nth(2).waitFor();
-  assert.deepEqual(await pane.locator('.lib-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-riseup-type'))), ['stats', 'animtext', 'timeline', 'pagediv', 'btndiv', 'scrolldiv', 'lifepickup', 'lifechallenge', 'swipe'], 'only the offered blocks are listed, design blocks then questions');
+  assert.deepEqual(await pane.locator('.lib-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-riseup-type'))), ['animtext', 'timeline', 'lifepickup', 'lifechallenge', 'swipe', 'stats', 'pagediv', 'btndiv', 'scrolldiv'], 'only the offered blocks are listed, in Rise\'s sections');
+  assert.deepEqual(await pane.locator('.lib-group').allTextContents(), ['Statement', 'Interactive', 'Knowledge check', 'Chart', 'Divider'], 'sections named and ordered like Rise\'s menu');
   assert.equal(await panel.count(), 0, 'the RiseUp panel stays closed');
   await page.waitForFunction(() => { const imgs = document.querySelector('riseup-panel').shadowRoot.querySelectorAll('.lib-pic'); return imgs.length === 9 && Array.from(imgs).every((i) => i.complete && i.naturalWidth > 0); }); // menu pictures load
   assert.equal(await pane.locator('.lib-search').count(), 1, 'a search box once there are more than six blocks');
