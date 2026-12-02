@@ -468,6 +468,8 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   await shot(preview, '7-preview', { fullPage: true });
 
   // ================================================================ tools: publish
+  // Another course's blocks: included too, so codes always find their block whichever course is chosen.
+  await sw.evaluate(async () => chrome.storage.local.set({ 'riseup:course:OTHERCOURSE9': { courseTitle: 'Other', components: [{ id: 'zz9zz9', type: 'stats', name: 'Stats', data: {} }] } }));
   const tools = await ctx.newPage();
   tools.on('pageerror', (e) => errors.push('tools: ' + e.message));
   await tools.goto(`chrome-extension://${extId}/src/tools/tools.html#course=TESTCOURSE123`);
@@ -483,6 +485,21 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   const patched = await JSZip.loadAsync(fs.readFileSync(out));
   const html = await patched.file('scormcontent/index.html').async('string');
   assert.match(html, /riseup\/components\.js[\s\S]*riseup\/riseup-runtime\.js/);
+  assert.match(await patched.file('scormcontent/riseup/riseup-config.js').async('string'), /zz9zz9/, 'blocks from other courses are included');
+  await tools.locator('#zip-status', { hasText: /RiseUp blocks \(\d+\) and styling added/ }).waitFor();
+  // A Web export keeps the course in content/index.html.
+  {
+    const web = new JSZip();
+    web.file('content/index.html', MOCK(false));
+    const webPath = path.join(profile, 'web.zip');
+    fs.writeFileSync(webPath, await web.generateAsync({ type: 'nodebuffer' }));
+    const wdl = tools.waitForEvent('download');
+    await tools.setInputFiles('#zip-input', webPath);
+    const wz = await JSZip.loadAsync(fs.readFileSync(await (await wdl).path()));
+    assert.match(await wz.file('content/index.html').async('string'), /riseup\/riseup-runtime\.js/);
+    assert.ok(wz.file('content/riseup/riseup-config.js'), 'riseup folder sits next to content/index.html');
+  }
+  await sw.evaluate(async () => chrome.storage.local.remove('riseup:course:OTHERCOURSE9'));
   await shot(tools, '8-tools', { fullPage: true });
 
   // Back up everything, delete the course's settings, restore: the blocks come back.

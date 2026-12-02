@@ -78,7 +78,16 @@
 
   dropZone('zip-drop', 'zip-input', async (file) => {
     if (!selectedId()) return status('zip-status', 'Choose a course first.', 'error');
-    const cfg = selected();
+    // Styling comes from the chosen course; blocks from every course saved in RiseUp, so the
+    // course's codes always find their block even if a different course is chosen here.
+    const cfg = Object.assign({}, selected());
+    const have = new Set((cfg.components || []).map((c) => c.id));
+    const extra = [];
+    for (const [id, c] of Object.entries(courses)) {
+      if (id === selectedId()) continue;
+      for (const comp of c.components || []) if (comp && comp.id && !have.has(comp.id)) { have.add(comp.id); extra.push(comp); }
+    }
+    cfg.components = (cfg.components || []).concat(extra);
     try {
       status('zip-status', 'Reading ' + file.name + '…');
       const zip = await JSZip.loadAsync(file);
@@ -105,7 +114,7 @@
       status('zip-status', 'Building the new zip…');
       const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
       download(file.name.replace(/\.zip$/i, '') + '-riseup.zip', blob);
-      status('zip-status', 'Done. Styling added to ' + result.index + (cfg.fonts.length ? (result.fontsEmbedded ? ', with fonts included' : ', linking fonts from Google Fonts') : '') + '. Upload the downloaded -riseup.zip to your LMS.', 'ok');
+      status('zip-status', 'Done. RiseUp blocks (' + cfg.components.length + ') and styling added to ' + result.index + (cfg.fonts.length ? (result.fontsEmbedded ? ', with fonts included' : ', linking fonts from Google Fonts') : '') + '. Use the downloaded -riseup.zip (not the original export): upload it to your LMS or web space, or unzip it and open ' + result.index + '.', 'ok');
     } catch (e) {
       status('zip-status', String(e.message || e), 'error');
     }
