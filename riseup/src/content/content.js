@@ -687,38 +687,10 @@
           h('button', { class: 'btn', type: 'button', title: 'Records Rise\u2019s buttons around a RiseUp block in this lesson (not its content)', onclick: () => { if (panel.closePanel) panel.closePanel(); watchLibrary('block'); } }, 'Copy block controls details'))),
       h('div', { class: 'howto-add' },
         h('strong', null, 'Articulate request details'),
-        h('p', null, 'For publishing to Review 360: for 10 minutes, notes how Rise and Review 360 ask for an export and upload a file (addresses and field names only, never values, logins or files). Start it, export the course as Web in Rise, then upload the -riseup.zip in Review 360, then come back and copy the details.'),
+        h('p', null, 'For publishing to Review 360: for 10 minutes, notes how Rise and Review 360 ask for an export and upload a file (addresses and field names only, never values, logins or files). Click Record, export the course (Publish › Download › Web), upload a short video in Review 360, then click Stop and copy in the message at the bottom of the screen.'),
         h('div', { class: 'row' },
-          h('button', { class: 'btn', type: 'button', onclick: async () => {
-            await store.set({ 'riseup:netlog': [], 'riseup:netlog:until': Date.now() + 10 * 60 * 1000 });
-            panel.status('Recording for 10 minutes. Export the course as Web, then upload the -riseup.zip in Review 360. Refresh any Review 360 tab that was already open.', 'ok');
-          } }, 'Record Articulate requests'),
-          h('button', { class: 'btn', type: 'button', onclick: async () => {
-            const r = await store.get(['riseup:netlog', 'riseup:netlog:until']);
-            let list = r['riseup:netlog'] || [];
-            await store.set({ 'riseup:netlog:until': 0 });
-            if (!list.length) { panel.status('Nothing recorded yet. Start recording, then export and upload.', 'error'); return; }
-            // Only Articulate's own addresses: analytics and advertising requests are left out.
-            const all = list.length;
-            list = list.filter((e) => /^https:\/\/([\w-]+\.)*articulate\.com\//.test(e.url) || /amazonaws\.com|cloudfront\.net|articulate[\w-]*\.(net|io)/.test(e.url));
-            if (!list.length) { panel.status('Only analytics requests were recorded. Start recording, then export and upload.', 'error'); return; }
-            const t0 = list[0].at;
-            // Requests that repeat exactly (Rise checks in regularly) are listed once, with a count.
-            const seen = new Map();
-            const uniq = [];
-            for (const e of list) {
-              const k = JSON.stringify([e.method, e.url, e.body, e.response]);
-              if (seen.has(k)) { seen.get(k).times++; continue; }
-              const u = Object.assign({ times: 1 }, e);
-              seen.set(k, u); uniq.push(u);
-            }
-            const text = 'RiseUp request report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + list.length + ' Articulate requests of ' + all + ', ' + uniq.length + ' different)\n' +
-              uniq.map((e, i) => '\n#' + (i + 1) + ' +' + ((e.at - t0) / 1000).toFixed(1) + 's ' + e.method + ' ' + e.url + (e.times > 1 ? '  ×' + e.times : '') + '  (on ' + e.page + ', ' + e.via + ')' +
-                (e.headers && e.headers.length ? '\n  headers: ' + e.headers.join(', ') : '') +
-                (e.body ? '\n  sends: ' + JSON.stringify(e.body) : '') +
-                (e.response ? '\n  gets: ' + JSON.stringify(e.response) : '')).join('\n');
-            copyReport(text, 'riseup-request-report.txt');
-          } }, 'Stop and copy request details'))),
+          h('button', { class: 'btn', type: 'button', onclick: () => startNetlog() }, 'Record Articulate requests'),
+          h('button', { class: 'btn', type: 'button', onclick: () => stopNetlog() }, 'Stop and copy request details'))),
       h('div', { style: 'margin-top:14px' }, acc(T, 'look', 'Block look', [
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: theme.matchCourse !== false, onchange: (e) => { theme.matchCourse = e.target.checked; saveConfig(); panel.render(); } }), 'Match the course\u2019s colour, fonts and buttons'),
         h('p', { class: 'empty' }, theme.matchCourse !== false
@@ -1517,6 +1489,59 @@
     }
   }
 
+  // ================================================================ request recorder controls
+  const NETLOG_MS = 10 * 60 * 1000;
+  let netlogTick = 0;
+  /** Start recording (see netlog-page.js) and show a countdown with a Stop button. */
+  async function startNetlog() {
+    await store.set({ 'riseup:netlog': [], 'riseup:netlog:until': Date.now() + NETLOG_MS });
+    if (panel.closePanel) panel.closePanel();
+    showNetlogCountdown();
+  }
+  async function showNetlogCountdown() {
+    clearInterval(netlogTick);
+    const tick = async () => {
+      let r;
+      try { r = await store.get(['riseup:netlog', 'riseup:netlog:until']); } catch (e) { clearInterval(netlogTick); return; }
+      const left = (r['riseup:netlog:until'] || 0) - Date.now();
+      if (left <= 0) { clearInterval(netlogTick); panel.toast('Recording finished. Copy the details and paste them into your message.', 'ok', [['Copy details', () => stopNetlog()]]); return; }
+      const m = Math.floor(left / 60000);
+      const sec = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+      const n = (r['riseup:netlog'] || []).filter((e) => /articulate\.com\//.test(e.url)).length;
+      const msg = 'Recording Articulate requests: ' + m + ':' + sec + ' left, ' + n + ' noted. Export the course (Publish \u203a Download \u203a Web), then upload a short video in Review 360 (refresh that tab first).';
+      if (!panel.toastUpdate('netlog', msg)) { panel.toast(msg, 'ok', [['Stop and copy', () => stopNetlog()]]); panel.toastMark('netlog'); }
+    };
+    await tick();
+    netlogTick = setInterval(tick, 1000);
+  }
+  async function stopNetlog() {
+    clearInterval(netlogTick);
+    const r = await store.get(['riseup:netlog', 'riseup:netlog:until']);
+    let list = r['riseup:netlog'] || [];
+    await store.set({ 'riseup:netlog:until': 0 });
+    if (!list.length) { panel.toast('Nothing was recorded. Start recording, refresh the Rise and Review 360 tabs, then export and upload.', 'error', null, 12000); return; }
+    // Only Articulate's own addresses: analytics and advertising requests are left out.
+    const all = list.length;
+    list = list.filter((e) => /^https:\/\/([\w-]+\.)*articulate\.com\//.test(e.url) || /amazonaws\.com|cloudfront\.net|articulate[\w-]*\.(net|io)/.test(e.url));
+    if (!list.length) { panel.toast('Only analytics requests were recorded, nothing from Articulate. Try again: export, then upload in Review 360.', 'error', null, 12000); return; }
+    const t0 = list[0].at;
+    // Requests that repeat exactly (Rise checks in regularly) are listed once, with a count.
+    const seen = new Map();
+    const uniq = [];
+    for (const e of list) {
+      const k = JSON.stringify([e.method, e.url, e.body, e.response]);
+      if (seen.has(k)) { seen.get(k).times++; continue; }
+      const u = Object.assign({ times: 1 }, e);
+      seen.set(k, u); uniq.push(u);
+    }
+    const text = 'RiseUp request report (RiseUp ' + chrome.runtime.getManifest().version + ', ' + list.length + ' Articulate requests of ' + all + ', ' + uniq.length + ' different)\n' +
+      uniq.map((e, i) => '\n#' + (i + 1) + ' +' + ((e.at - t0) / 1000).toFixed(1) + 's ' + e.method + ' ' + e.url + (e.times > 1 ? '  ×' + e.times : '') + '  (on ' + e.page + ', ' + e.via + ')' +
+        (e.headers && e.headers.length ? '\n  headers: ' + e.headers.join(', ') : '') +
+        (e.body ? '\n  sends: ' + JSON.stringify(e.body) : '') +
+        (e.response ? '\n  gets: ' + JSON.stringify(e.response) : '')).join('\n');
+    copyReport(text, 'riseup-request-report.txt');
+  }
+
   // ================================================================ backup
   /** Download every course's RiseUp settings and blocks as one file. */
   async function backupAll() {
@@ -1583,6 +1608,14 @@
         h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Dismiss', onclick: () => panel.toast('') }, '\u00d7')));
       if (ms) toastTimer = setTimeout(() => panel.toast(''), ms);
     };
+    /** Change the text of the message on screen without redrawing it; false if there's none with that marker. */
+    panel.toastUpdate = (marker, text) => {
+      const t = toastLayer.querySelector('.toast[data-marker="' + marker + '"] .toast-text');
+      if (!t) return false;
+      t.textContent = text;
+      return true;
+    };
+    panel.toastMark = (marker) => { const t = toastLayer.querySelector('.toast'); if (t) t.setAttribute('data-marker', marker); };
     document.documentElement.appendChild(host);
     panel.host = host;
 
@@ -2150,6 +2183,7 @@
       loadUiFont();
       buildPanel();
       libObserver.observe(document.body, { childList: true, subtree: true });
+      store.get('riseup:netlog:until').then((r) => { if ((r['riseup:netlog:until'] || 0) > Date.now()) showNetlogCountdown(); }).catch(() => {});
       ensureLibraryEntry();
     }
     applyAll();

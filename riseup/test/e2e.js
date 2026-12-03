@@ -364,11 +364,16 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
     await launcher.click();
     await panel.getByRole('tab', { name: 'Blocks' }).click();
     await panel.getByRole('button', { name: 'Record Articulate requests' }).click();
-    await panel.locator('.status', { hasText: 'Recording for 10 minutes' }).waitFor();
+    const rec = host.locator('.toast', { hasText: /Recording Articulate requests: \d+:\d\d left/ });
+    await rec.waitFor();
+    assert.equal(await panel.count(), 0, 'the panel gets out of the way; the countdown shows at the bottom');
+    await page.waitForTimeout(1500);
+    await shot(page, '9-recording');
     await page.waitForTimeout(300);
     await page.evaluate(() => fetch('/api/riseup-test?secret=1', { method: 'POST', body: JSON.stringify({ title: 'Acme secret' }) }).catch(() => {}));
     await page.waitForTimeout(800);
-    await panel.getByRole('button', { name: 'Stop and copy request details' }).click();
+    await host.locator('.toast', { hasText: /1 noted/ }).waitFor();
+    await rec.getByRole('button', { name: 'Stop and copy' }).click();
     await host.locator('.toast', { hasText: /Details copied|downloaded/ }).waitFor();
     const rep = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
     if (process.env.SHOW_NET) console.log(rep);
@@ -379,7 +384,6 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
       assert.ok(!/Acme/.test(rep), 'no values');
     }
     await host.locator('.toast-x').click();
-    await panel.locator('.head').getByRole('button', { name: 'Close' }).click();
   }
 
   // If Rise won't take a block at all, nothing is added and a report can be copied.
