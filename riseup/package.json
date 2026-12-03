@@ -11,7 +11,8 @@
     "package": "rm -f riseup.zip && zip -r riseup.zip manifest.json icons images fonts src vendor -x \"*.DS_Store\"",
     "test:safety": "node test/e2e-safety.js",
     "test:layout": "node test/timeline-layout.js",
-    "test:netlog": "node test/netlog.js"
+    "test:netlog": "node test/netlog.js",
+    "test:codeblock": "node test/codeblock.js"
   },
   "license": "UNLICENSED",
   "devDependencies": {

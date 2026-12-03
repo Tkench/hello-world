@@ -35,6 +35,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
     return true;
   }
+  if (msg.type === 'riseup:ownFiles') {
+    // RiseUp's own shared scripts, as text (for building a Rise Code block page).
+    const names = (msg.names || []).filter((n) => /^[a-z-]+\.js$/.test(n));
+    Promise.all(names.map(async (n) => [n, await (await fetch(chrome.runtime.getURL('src/shared/' + n))).text()]))
+      .then((pairs) => sendResponse({ ok: true, files: Object.fromEntries(pairs) }))
+      .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+    return true;
+  }
   if (msg.type === 'riseup:openTools') {
     const hash = msg.courseId ? '#course=' + encodeURIComponent(msg.courseId) : '';
     chrome.tabs.create({ url: chrome.runtime.getURL('src/tools/tools.html' + hash) });

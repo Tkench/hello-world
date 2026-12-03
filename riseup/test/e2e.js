@@ -320,6 +320,19 @@ const RISE_EDITOR_UI = `<header class="author-header" style="position:fixed;top:
   const eventsBefore = await drawer.locator('.lf-item').count();
   await drawer.getByRole('button', { name: '+ Add' }).first().click(); // structural changes keep the sidebar open
   assert.equal(await drawer.locator('.lf-item').count(), eventsBefore + 1);
+  // "Code block" makes a self-contained page of the block for a Rise Code block.
+  await drawer.getByRole('button', { name: 'Code block' }).click();
+  const cbToast = host.locator('.toast.ok', { hasText: /Code block page ready \(\d+ KB\)/ });
+  await cbToast.waitFor();
+  await cbToast.getByRole('button', { name: 'Copy HTML' }).click();
+  await host.locator('.toast', { hasText: /Copied|downloaded/ }).waitFor();
+  const cbHtml = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  if (cbHtml) {
+    assert.match(cbHtml, /^<!doctype html>/);
+    assert.match(cbHtml, /components-layout\.js/);
+    assert.match(cbHtml, /"type":"timeline"/);
+  }
+  await host.locator('.toast-x').click();
   // The new block shows as the real block in the editor, not as its code.
   const timelineView = host.locator('.bv', { has: page.locator('.ru-c-timeline') });
   await timelineView.waitFor({ state: 'visible' });

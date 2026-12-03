@@ -1489,6 +1489,35 @@
     }
   }
 
+  // ================================================================ Rise Code block page
+  /** Build a self-contained page of a block for a Rise Code block; offer to copy or download it. */
+  async function makeCodeBlock(comp) {
+    panel.toast('Making the Code block page\u2026');
+    try {
+      const r = await chrome.runtime.sendMessage({ type: 'riseup:ownFiles', names: RU.CODE_BLOCK_FILES });
+      if (!r || !r.ok) throw new Error((r && r.error) || 'RiseUp files could not be read');
+      const theme = state.config.componentTheme || {};
+      let accent = theme.accent || theme.courseAccent || '';
+      try { if (!accent && RU.pickAccent) accent = RU.pickAccent(document) || ''; } catch (e) { /* default colour */ }
+      const html = RU.buildCodeBlockHtml(comp, { css: '', accent, radius: theme.radius, bg: theme.bg }, r.files);
+      const kb = Math.round(html.length / 1024);
+      const download = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'index.html';
+        document.documentElement.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      };
+      const copy = async () => {
+        try { await navigator.clipboard.writeText(html); panel.toast('Copied. In Rise, add a Code block and paste it in as its HTML.', 'ok', null, 10000); }
+        catch (e) { download(); panel.toast('Copying was blocked, so it was downloaded as index.html.', 'ok', null, 10000); }
+      };
+      panel.toast('Code block page ready (' + kb + ' KB). Put it into a Rise Code block: paste it, or upload index.html.', 'ok', [['Copy HTML', copy], ['Download index.html', download]]);
+    } catch (e) {
+      panel.toast('The Code block page could not be made: ' + (e && e.message || e), 'error', null, 12000);
+    }
+  }
+
   // ================================================================ request recorder controls
   const NETLOG_MS = 10 * 60 * 1000;
   let netlogTick = 0;
@@ -1694,6 +1723,7 @@
             state.config.components = state.config.components.filter((c) => c !== comp);
             saveConfig({ now: true }); closeDrawer(); applyMarks(); panel.render();
           } }, svg('trash'), 'Delete'),
+          h('button', { class: 'drawer-code', type: 'button', title: 'Make a page of this block for a Rise Code block, so Rise publishes it everywhere (Review 360 too)', onclick: () => makeCodeBlock(comp) }, 'Code block'),
           h('button', { class: 'drawer-done', type: 'button', onclick: closeDrawer }, 'Done')));
       drawerLayer.replaceChildren(aside);
       body.scrollTop = scrollTop;

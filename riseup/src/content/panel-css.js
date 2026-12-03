@@ -275,6 +275,8 @@ details.acc .item { background: var(--bg); }
 .drawer-delete { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 0 10px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--danger); font: inherit; font-weight: 600; cursor: pointer; }
 .drawer-delete:hover { background: #fbeaea; }
 .drawer-delete svg { width: 15px; height: 15px; }
+.drawer-code { height: 36px; margin-right: 8px; padding: 0 14px; border: 1px solid #d9dce3; border-radius: 6px; background: #fff; color: #1f2329; font: inherit; font-weight: 600; cursor: pointer; }
+.drawer-code:hover { background: #f4f5f7; }
 .drawer-done { height: 36px; padding: 0 20px; border: 0; border-radius: 6px; background: #1f2329; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .drawer-done:hover { background: #393939; }
 /* Toast */
