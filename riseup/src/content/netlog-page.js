@@ -5,7 +5,9 @@
  * Notes the SHAPE of the requests Articulate's own pages make (Rise and
  * Review 360): method, address with ids masked, query parameter names,
  * header names, and the field names and value types of request and response
- * bodies. It never records values, cookies, tokens or file contents. It
+ * bodies. It never records values, cookies, tokens or file contents, except
+ * addresses and short kind-of words in a few named fields (url, location,
+ * type, format, target, *Url), with ids blanked and query values removed. It
  * changes nothing about the requests.
  */
 (function () {
@@ -19,10 +21,19 @@
   });
 
   const ID = /^(?=.*\d)[A-Za-z0-9_-]{6,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Keep plain route words (review, publish, api, v1...); blank ids, names and file names.
+  function seg(s) {
+    if (!s) return s;
+    if (ID.test(s)) return ':id';
+    if (/^[a-z][a-z0-9_-]{0,30}$/.test(s)) return s;
+    const ext = s.match(/\.([a-z0-9]{1,5})$/i);
+    if (ext) return ':file.' + ext[1].toLowerCase();
+    return s.length > 40 ? ':long' : ':x';
+  }
   function maskUrl(u) {
     try {
       const url = new URL(u, location.href);
-      const path = url.pathname.split('/').map((s) => (ID.test(s) ? ':id' : s.length > 40 ? ':long' : s)).join('/');
+      const path = url.pathname.split('/').map(seg).join('/');
       const q = Array.from(url.searchParams.keys());
       return url.origin + path + (q.length ? '?' + q.join('&') : '');
     } catch (e) { return '(address not readable)'; }
@@ -37,11 +48,20 @@
       let ids = 0;
       for (const k of Object.keys(v).slice(0, 60)) {
         if (ID.test(k) || k.length > 40) { if (!ids++) o[':id (keys that are ids)'] = shape(v[k], depth + 1); continue; }
-        o[k] = shape(v[k], depth + 1);
+        o[k] = VALUE_KEYS.test(k) && typeof v[k] === 'string' ? valueOf(v[k]) : shape(v[k], depth + 1);
       }
       return o;
     }
     return typeof v;
+  }
+  // Fields whose value is an address or a short kind-of word (format, type, target...): shown
+  // masked (ids blanked, query values and security codes removed), so we can see WHERE things go.
+  const VALUE_KEYS = /^(url|location|target|format|type|exportType|exportTypeLabel|keyPrefix|\w*Url|\w*Uri)$/;
+  function valueOf(s) {
+    if (/^https?:\/\//i.test(s)) return 'address ' + maskUrl(s);
+    if (/^\/[\w\/.:-]*$/.test(s) && s.length < 200) return 'path ' + s.split('/').map(seg).join('/');
+    if (/^[A-Za-z][\w-]{0,24}$/.test(s) && !ID.test(s)) return '"' + s + '"';
+    return 'string';
   }
   function bodyShape(b) {
     try {

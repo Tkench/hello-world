@@ -6,7 +6,7 @@ const path = require('path');
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.route('https://rise.test/**', (r) => {
-    if (r.request().url().includes('/api/')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ uploadUrl: 'https://bucket.example/SECRET-URL', token: 'SECRET-TOKEN', items: [{ name: 'SECRET-NAME' }], byId: { a1b2c3d4: { title: 'SECRET-TITLE' } } }) });
+    if (r.request().url().includes('/api/')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ uploadUrl: 'https://bucket.example/SECRET-URL', token: 'SECRET-TOKEN', items: [{ name: 'SECRET-NAME' }], byId: { a1b2c3d4: { title: 'SECRET-TITLE' } }, url: 'https://upload.example/review/abc123def/My-Course-SECRET.zip?Signature=SECRET-SIG', type: 'raw', settings: { reviewPublishUrl: 'https://api.example/review/items/9f8e7d6c5b/publish?token=SECRET-T' }, location: 'SECRET LONG TEXT WITH SPACES' }) });
     return r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>page</body>' });
   });
   await p.goto('https://rise.test/authoring/AbC123xyz/review');
@@ -34,7 +34,7 @@ const path = require('path');
   assert.equal(got[0].url, 'https://rise.test/api/courses/:id/export?token&format');
   assert.deepEqual(got[0].body, { json: { title: 'string', kind: 'string', n: 'number' } });
   assert.ok(got[0].headers.includes('content-type') && got[0].headers.includes('authorization (value not recorded)'));
-  assert.deepEqual(got[0].response.json, { uploadUrl: 'string', token: 'string', items: [{ name: 'string' }, '×1'], byId: { ':id (keys that are ids)': { title: 'string' } } });
+  assert.deepEqual(got[0].response.json, { uploadUrl: 'address https://bucket.example/:x', token: 'string', items: [{ name: 'string' }, '×1'], byId: { ':id (keys that are ids)': { title: 'string' } }, url: 'address https://upload.example/review/:id/:file.zip?Signature', type: '"raw"', settings: { reviewPublishUrl: 'address https://api.example/review/items/:id/publish?token' }, location: 'string' });
   assert.equal(got[0].page, 'https://rise.test/authoring/:id/review');
   assert.equal(got[1].via, 'xhr');
   assert.deepEqual(got[1].body, { formData: { name: 'text', file: 'file application/zip 19 bytes' } });
